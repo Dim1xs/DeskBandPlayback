@@ -9,7 +9,7 @@ It replaces the plain Microsoft DeskBand SDK sample and uses the modern
 System Media Transport Controls API, so it works with any player that integrates
 with Windows media controls (Spotify, browsers, foobar2000, VLC, etc.).
 
-<div style="width:350px">
+<div style="width:300px">
 
 ![](/.res/explorer_A3jBvSlWpI.png)
 
