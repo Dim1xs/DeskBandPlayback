@@ -31,6 +31,7 @@ struct TrackView
     bool         hasSession = false;
     bool         isPlaying  = false;
     bool         seeking    = false;
+    bool     hasBackground = false;
     std::wstring title;
     std::wstring subtitle;
     std::wstring emptyText;
@@ -39,6 +40,7 @@ struct TrackView
     float        seekFraction = 0.0f; // used while dragging the progress bar
     Gdiplus::Bitmap* art   = nullptr; // borrowed, may be null
     COLORREF     accent    = RGB(0x8B, 0x5C, 0xF6);
+    COLORREF     background  = 0;
     BandControl  hover     = BandControl::None;
     const BandSettings* settings = nullptr;
 };

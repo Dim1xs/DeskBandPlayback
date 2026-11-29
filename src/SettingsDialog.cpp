@@ -309,6 +309,8 @@ void PaintPreview(HWND hwnd, HDC hdc)
     RECT rc{};
     GetClientRect(hwnd, &rc);
 
+    const bool taskbarTheme = state->draft.theme == ThemeId::Taskbar;
+    const COLORREF fill = taskbarTheme ? RGB(238, 240, 244) : RGB(30, 31, 36);
     HBRUSH background = CreateSolidBrush(RGB(30, 31, 36));
     if (background)
     {
@@ -327,6 +329,8 @@ void PaintPreview(HWND hwnd, HDC hdc)
         view.durationMs = 180000;
         view.accent = RGB(0x8B, 0x5C, 0xF6);
         view.settings = &state->draft;
+        view.background = fill;
+        view.hasBackground = true;
         DrawTrackView(hdc, rc, GetDpiForWindow(hwnd), view);
     }
 }

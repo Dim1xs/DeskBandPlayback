@@ -484,12 +484,57 @@ void CDeskBand::OnPaint(const HDC hdcIn)
         DrawThemeParentBackground(m_hwnd, hdcPaint, &rc);
     }
 
+    COLORREF sampledBackground = 0;
+    bool haveSampledBackground = false;
+    if (hBufferedPaint)
+    {
+        RGBQUAD* bits = nullptr;
+        int rowPixels = 0;
+        if (SUCCEEDED(GetBufferedPaintBits(hBufferedPaint, &bits, &rowPixels))
+            && bits && rowPixels > 0)
+        {
+            const int columns = RECTWIDTH(rc);
+            const int rows = RECTHEIGHT(rc);
+            const int stride = (rowPixels >= columns) ? rowPixels : columns;
+            const int stepY = std::max(1, rows / 4);
+            const int stepX = std::max(1, columns / 8);
+            unsigned long long r = 0, g = 0, b = 0, a = 0;
+            int count = 0;
+            for (int y = stepY / 2; y < rows; y += stepY)
+            {
+                for (int x = stepX / 2; x < columns; x += stepX)
+                {
+                    const RGBQUAD& px = bits[static_cast<size_t>(y) * stride + x];
+                    if (px.rgbReserved == 0)
+                    {
+                        continue;
+                    }
+                    // Буфер premultiplied — возвращаем прямые цвета
+                    r += (px.rgbRed   * 255) / px.rgbReserved;
+                    g += (px.rgbGreen * 255) / px.rgbReserved;
+                    b += (px.rgbBlue  * 255) / px.rgbReserved;
+                    a += px.rgbReserved;
+                    ++count;
+                }
+            }
+            if (count > 0 && (a / count) > 40)
+            {
+                sampledBackground = RGB(static_cast<BYTE>(r / count),
+                                        static_cast<BYTE>(g / count),
+                                        static_cast<BYTE>(b / count));
+                haveSampledBackground = true;
+            }
+        }
+    }
+
     TrackView view;
     view.hasSession   = m_hasSession;
     view.isPlaying    = m_isPlaying;
     view.seeking      = m_seeking;
     view.seekFraction = m_seekFraction;
     view.title        = m_title;
+    view.background    = sampledBackground;
+    view.hasBackground = haveSampledBackground;
     if (m_hasSession && m_settings.uppercaseTitle)
     {
         for (wchar_t& ch : view.title)

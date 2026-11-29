@@ -103,6 +103,11 @@ Color WithAlpha(Color value, BYTE alpha)
     return Color(alpha, value.GetR(), value.GetG(), value.GetB());
 }
 
+float Luminance(Color c)
+{
+    return (0.2126f * c.GetR() + 0.7152f * c.GetG() + 0.0722f * c.GetB()) / 255.0f;
+}
+
 Color ResolveAccent(ThemeId theme, COLORREF artAccent)
 {
     const Color accent = ToColor(artAccent);
@@ -392,11 +397,19 @@ COLORREF ExtractAccent(const Bitmap& art)
 BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& view)
 {
     BandLayout layout;
-
     const float scale = (dpi == 0) ? 1.0f : static_cast<float>(dpi) / 96.0f;
     const float width = static_cast<float>(rc.right - rc.left);
     const float height = static_cast<float>(rc.bottom - rc.top);
     if (width < 8.0f || height < 8.0f)
+    {
+        return layout;
+    }
+
+    constexpr int kSuperSample = 3;
+    const int offW = static_cast<int>(std::ceil(width * kSuperSample));
+    const int offH = static_cast<int>(std::ceil(height * kSuperSample));
+    Bitmap offscreen(offW, offH, PixelFormat32bppPARGB);
+    if (offscreen.GetLastStatus() != Ok)
     {
         return layout;
     }
@@ -406,20 +419,46 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
     const Palette palette = PaletteFor(settings.theme);
     const Color accent = ResolveAccent(settings.theme, view.accent);
 
-    Graphics graphics(hdc);
+    const bool onTaskbar = palette.useTaskbarBackground && view.hasBackground;
+    const float bgLum = onTaskbar ? Luminance(ToColor(view.background)) : -1.0f;
+
+    Graphics graphics(&offscreen);
+    graphics.ScaleTransform(static_cast<REAL>(kSuperSample),
+                            static_cast<REAL>(kSuperSample));
     graphics.SetSmoothingMode(SmoothingModeAntiAlias);
     graphics.SetPixelOffsetMode(PixelOffsetModeHighQuality);
     graphics.SetInterpolationMode(InterpolationModeHighQualityBicubic);
     graphics.SetTextRenderingHint(palette.bevel ? TextRenderingHintSystemDefault
-                                                : TextRenderingHintClearTypeGridFit);
+                                                : TextRenderingHintAntiAliasGridFit);
     graphics.SetCompositingMode(CompositingModeSourceOver);
 
     const Color accentLight = Mix(accent, Color(255, 255, 255, 255), 0.24f);
-    const Color accentDark = Mix(accent, Color(255, 0, 0, 0), 0.42f);
+    const Color accentDark = Mix(accent, Color(0, 0, 0), 0.42f);
+    
+    Color titleDefault = palette.title;
+    Color subtitleDefault = palette.subtitle;
+    if (onTaskbar)
+    {
+        titleDefault    = bgLum > 0.55f ? Color(255, 22, 24, 30)
+                                        : Color(255, 246, 247, 250);
+        subtitleDefault = bgLum > 0.55f ? Color(255, 88, 94, 106)
+                                        : Color(255, 168, 173, 186);
+    }
+
+    const auto shadowFor = [&](Color textColor)
+    {
+        struct Shadow { bool on; Color color; };
+        if (!onTaskbar)
+        {
+            return Shadow{ palette.textShadow, Color(110, 0, 0, 0) };
+        }
+        const bool on = std::fabs(Luminance(textColor) - bgLum) < 0.35f;
+        return Shadow{ on, bgLum > 0.5f ? Color(100, 0, 0, 0)
+                                        : Color(100, 255, 255, 255) };
+    };
 
     if (!palette.useTaskbarBackground)
     {
-
         const float inset = 1.0f * scale;
         const RectF card(inset * 0.5f, inset * 0.5f, width - inset, height - inset);
         const float radius = palette.radius * scale;
@@ -462,7 +501,7 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
                 graphics.DrawPath(&border, &cardPath);
             }
         }
-        
+
     }
 
     const float padX = std::round(6.0f * scale);
@@ -510,12 +549,12 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
     const bool twoLines = !view.subtitle.empty();
     ResolvedFont titleFontSpec = ResolveFont(
         settings.titleFont, palette.titleFamily, palette.titleBold,
-        std::clamp(std::round(height * 0.40f), 11.0f * scale, 15.0f * scale), palette.title,
-        scale);
+        std::clamp(std::round(height * 0.40f), 11.0f * scale, 15.0f * scale),
+        titleDefault, scale);
     ResolvedFont subtitleFontSpec = ResolveFont(
         settings.artistFont, palette.subtitleFamily, false,
-        std::clamp(std::round(height * 0.31f), 9.0f * scale, 12.0f * scale), palette.subtitle,
-        scale);
+        std::clamp(std::round(height * 0.31f), 9.0f * scale, 12.0f * scale),
+        subtitleDefault, scale);
 
     float blockHeight = titleFontSpec.size + (twoLines ? subtitleFontSpec.size : 0.0f);
     if (blockHeight > availableHeight && blockHeight > 0.0f)
@@ -611,38 +650,38 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
         textFormat.SetAlignment(StringAlignmentNear);
 
         const std::wstring title = view.hasSession ? view.title : view.emptyText;
-        const Color titleColor = view.hasSession ? titleFontSpec.color : palette.subtitle;
+        const Color titleColor = view.hasSession ? titleFontSpec.color : subtitleDefault;
         const RectF titleRect(textLeft, textTop, textRight - textLeft,
-                              titleFontSpec.size + 1.0f * scale);
+            titleFontSpec.size + 1.0f * scale);
 
-        if (palette.textShadow)
+        const auto titleShadow = shadowFor(titleColor);
+        if (titleShadow.on)
         {
-            SolidBrush shadow(Color(120, 0, 0, 0));
+            SolidBrush shadow(titleShadow.color);
             const RectF shadowRect(titleRect.X + 1.0f * scale, titleRect.Y + 1.0f * scale,
-                                   titleRect.Width, titleRect.Height);
+                titleRect.Width, titleRect.Height);
             graphics.DrawString(title.c_str(), -1, &titleFont, shadowRect, &textFormat, &shadow);
         }
-
         SolidBrush titleBrush(titleColor);
         graphics.DrawString(title.c_str(), -1, &titleFont, titleRect, &textFormat, &titleBrush);
 
         if (twoLines)
         {
             const RectF subtitleRect(textLeft, textTop + titleFontSpec.size,
-                                     textRight - textLeft, subtitleFontSpec.size + 1.0f * scale);
-            if (palette.textShadow)
+                textRight - textLeft, subtitleFontSpec.size + 1.0f * scale);
+            const auto subShadow = shadowFor(subtitleFontSpec.color);
+            if (subShadow.on)
             {
-                SolidBrush shadow(Color(110, 0, 0, 0));
+                SolidBrush shadow(subShadow.color);
                 const RectF shadowRect(subtitleRect.X + 1.0f * scale,
-                                       subtitleRect.Y + 1.0f * scale, subtitleRect.Width,
-                                       subtitleRect.Height);
+                    subtitleRect.Y + 1.0f * scale, subtitleRect.Width,
+                    subtitleRect.Height);
                 graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, shadowRect,
-                                    &textFormat, &shadow);
+                    &textFormat, &shadow);
             }
-
             SolidBrush subtitleBrush(subtitleFontSpec.color);
             graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, subtitleRect,
-                                &textFormat, &subtitleBrush);
+                &textFormat, &subtitleBrush);
         }
     }
 
@@ -843,6 +882,17 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
     {
         drawButton(layout.badge, BandControl::PlayPause, true);
     }
+
+    Graphics dest(hdc);
+    dest.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+    dest.SetPixelOffsetMode(PixelOffsetModeHalf);
+    dest.SetSmoothingMode(SmoothingModeAntiAlias);
+    dest.DrawImage(&offscreen,
+                   RectF(0.0f, 0.0f, width, height),
+                   0.0f, 0.0f,
+                   static_cast<REAL>(offW),
+                   static_cast<REAL>(offH),
+                   UnitPixel);
 
     return layout;
 }
