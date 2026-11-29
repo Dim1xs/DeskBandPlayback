@@ -1,0 +1,60 @@
+#pragma once
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
+#include <string>
+
+#include "Settings.h"
+
+namespace Gdiplus
+{
+class Bitmap;
+}
+
+enum class BandControl
+{
+    None = 0,
+    Previous,
+    PlayPause,
+    Next,
+    Progress,
+};
+
+struct TrackView
+{
+    bool         hasSession = false;
+    bool         isPlaying  = false;
+    bool         seeking    = false;
+    std::wstring title;
+    std::wstring subtitle;
+    std::wstring emptyText;
+    long long    positionMs = 0;
+    long long    durationMs = 0;
+    float        seekFraction = 0.0f; // used while dragging the progress bar
+    Gdiplus::Bitmap* art   = nullptr; // borrowed, may be null
+    COLORREF     accent    = RGB(0x8B, 0x5C, 0xF6);
+    BandControl  hover     = BandControl::None;
+    const BandSettings* settings = nullptr;
+};
+
+struct BandLayout
+{
+    RECT badge{};
+    RECT previous{};
+    RECT next{};
+    RECT progress{};
+    bool hasBadge = false;
+    bool hasPrevious = false;
+    bool hasNext = false;
+    bool hasProgress = false;
+};
+
+BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& view);
+
+COLORREF ExtractAccent(const Gdiplus::Bitmap& art);

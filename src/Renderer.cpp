@@ -1,0 +1,832 @@
+#include "Renderer.h"
+
+#include <objidl.h>
+#include <gdiplus.h>
+
+#include <algorithm>
+#include <cmath>
+
+using namespace Gdiplus;
+
+namespace
+{
+constexpr COLORREF kDefaultAccent = RGB(0x8B, 0x5C, 0xF6);
+
+struct Palette
+{
+    Color cardTop;
+    Color cardBottom;
+    Color border;
+    Color title;
+    Color subtitle;
+    Color accentFallback;
+    float radius;
+    float artRounding;
+    bool  bevel;
+    bool  glossy;
+    bool  textShadow;
+    bool  glow;
+    const wchar_t* titleFamily;
+    const wchar_t* subtitleFamily;
+    bool  titleBold;
+    int   button;   // 0 circle, 1 3D square, 2 glass, 3 flat, 4 outline
+    int   progress; // 0 rounded, 1 sunken, 2 glass, 3 flat, 4 glow
+};
+
+Palette PaletteFor(ThemeId theme)
+{
+    switch (theme)
+    {
+    case ThemeId::Win9x:
+        return { Color(255, 192, 192, 192), Color(255, 192, 192, 192),
+                 Color(255, 0, 0, 0), Color(255, 0, 0, 0), Color(255, 64, 64, 64),
+                 Color(255, 0, 0, 128), 0.0f, 0.0f, true, false, false, false,
+                 L"MS Sans Serif", L"MS Sans Serif", true, 1, 1 };
+    case ThemeId::LiquidGlass:
+        return { Color(190, 246, 249, 255), Color(150, 200, 214, 238),
+                 Color(160, 255, 255, 255), Color(255, 255, 255, 255),
+                 Color(235, 236, 246, 255), Color(255, 150, 190, 255), 15.0f,
+                 0.24f, false, true, true, false, L"Segoe UI Semibold", L"Segoe UI",
+                 false, 2, 2 };
+    case ThemeId::Uwp:
+        return { Color(255, 32, 32, 32), Color(255, 26, 26, 26), Color(0, 0, 0, 0),
+                 Color(255, 255, 255, 255), Color(255, 170, 170, 170),
+                 Color(255, 0, 120, 215), 4.0f, 0.06f, false, false, false, false,
+                 L"Segoe UI Semibold", L"Segoe UI", false, 3, 3 };
+    case ThemeId::Neon:
+        return { Color(255, 10, 10, 18), Color(255, 3, 3, 8), Color(255, 0, 230, 255),
+                 Color(255, 230, 250, 255), Color(255, 120, 220, 255),
+                 Color(255, 0, 230, 255), 6.0f, 0.12f, false, false, false, true,
+                 L"Consolas", L"Consolas", true, 4, 4 };
+    case ThemeId::Paper:
+        return { Color(255, 250, 247, 240), Color(255, 242, 238, 228),
+                 Color(255, 216, 210, 196), Color(255, 43, 43, 43),
+                 Color(255, 107, 100, 89), Color(255, 181, 101, 29), 3.0f, 0.02f,
+                 false, false, false, false, L"Georgia", L"Georgia", true, 3, 3 };
+    case ThemeId::Midnight:
+    default:
+        return { Color(240, 38, 40, 47), Color(248, 20, 21, 26), Color(32, 255, 255, 255),
+                 Color(255, 246, 247, 250), Color(255, 160, 166, 181),
+                 Color(255, 0x8B, 0x5C, 0xF6), 9.0f, 0.16f, false, false, false, false,
+                 L"Segoe UI Semibold", L"Segoe UI", false, 0, 0 };
+    }
+}
+
+Color ToColor(COLORREF value)
+{
+    return Color(255, GetRValue(value), GetGValue(value), GetBValue(value));
+}
+
+Color Mix(Color a, Color b, float amount)
+{
+    const auto mix = [amount](BYTE x, BYTE y)
+    {
+        return static_cast<BYTE>(x + (y - x) * amount);
+    };
+    return Color(a.GetA(), mix(a.GetR(), b.GetR()), mix(a.GetG(), b.GetG()),
+                 mix(a.GetB(), b.GetB()));
+}
+
+Color WithAlpha(Color value, BYTE alpha)
+{
+    return Color(alpha, value.GetR(), value.GetG(), value.GetB());
+}
+
+Color ResolveAccent(ThemeId theme, COLORREF artAccent)
+{
+    const Color accent = ToColor(artAccent);
+    switch (theme)
+    {
+    case ThemeId::Win9x:
+        return Color(255, 0, 0, 128);
+    case ThemeId::Paper:
+        return Color(255, 181, 101, 29);
+    case ThemeId::LiquidGlass:
+        return Mix(accent, Color(255, 255, 255, 255), 0.38f);
+    case ThemeId::Neon:
+        return Mix(accent, Color(255, 255, 255, 255), 0.22f);
+    default:
+        return accent;
+    }
+}
+
+void AddRoundedRect(GraphicsPath& path, const RectF& rect, float radius)
+{
+    float diameter = radius * 2.0f;
+    diameter = std::min(diameter, std::min(rect.Width, rect.Height));
+    if (diameter <= 0.0f)
+    {
+        path.AddRectangle(rect);
+        return;
+    }
+
+    path.AddArc(rect.X, rect.Y, diameter, diameter, 180.0f, 90.0f);
+    path.AddArc(rect.X + rect.Width - diameter, rect.Y, diameter, diameter, 270.0f, 90.0f);
+    path.AddArc(rect.X + rect.Width - diameter, rect.Y + rect.Height - diameter,
+                diameter, diameter, 0.0f, 90.0f);
+    path.AddArc(rect.X, rect.Y + rect.Height - diameter, diameter, diameter, 90.0f, 90.0f);
+    path.CloseFigure();
+}
+
+void RgbToHsl(double r, double g, double b, double& h, double& s, double& l)
+{
+    const double maximum = std::max({ r, g, b });
+    const double minimum = std::min({ r, g, b });
+    l = (maximum + minimum) * 0.5;
+    const double delta = maximum - minimum;
+    if (delta < 1e-6)
+    {
+        h = 0.0;
+        s = 0.0;
+        return;
+    }
+
+    s = (l > 0.5) ? delta / (2.0 - maximum - minimum) : delta / (maximum + minimum);
+    if (maximum == r)
+    {
+        h = (g - b) / delta + (g < b ? 6.0 : 0.0);
+    }
+    else if (maximum == g)
+    {
+        h = (b - r) / delta + 2.0;
+    }
+    else
+    {
+        h = (r - g) / delta + 4.0;
+    }
+    h /= 6.0;
+}
+
+double HueToRgb(double p, double q, double t)
+{
+    if (t < 0.0) t += 1.0;
+    if (t > 1.0) t -= 1.0;
+    if (t < 1.0 / 6.0) return p + (q - p) * 6.0 * t;
+    if (t < 0.5) return q;
+    if (t < 2.0 / 3.0) return p + (q - p) * (2.0 / 3.0 - t) * 6.0;
+    return p;
+}
+
+void HslToRgb(double h, double s, double l, double& r, double& g, double& b)
+{
+    if (s <= 0.0)
+    {
+        r = g = b = l;
+        return;
+    }
+    const double q = (l < 0.5) ? l * (1.0 + s) : l + s - l * s;
+    const double p = 2.0 * l - q;
+    r = HueToRgb(p, q, h + 1.0 / 3.0);
+    g = HueToRgb(p, q, h);
+    b = HueToRgb(p, q, h - 1.0 / 3.0);
+}
+
+void DrawBevel(Graphics& graphics, const RectF& box, float scale, bool pressed)
+{
+    SolidBrush face(Color(255, 192, 192, 192));
+    graphics.FillRectangle(&face, box);
+
+    Pen black(Color(255, 0, 0, 0), 1.0f * scale);
+    graphics.DrawRectangle(&black, RectF(box.X, box.Y, box.Width - 1.0f * scale,
+                                         box.Height - 1.0f * scale));
+
+    const Color light = pressed ? Color(255, 128, 128, 128) : Color(255, 255, 255, 255);
+    const Color dark = pressed ? Color(255, 255, 255, 255) : Color(255, 128, 128, 128);
+
+    Pen lightPen(light, 1.0f * scale);
+    Pen darkPen(dark, 1.0f * scale);
+    graphics.DrawLine(&lightPen, box.X + 1.0f * scale, box.Y + 1.0f * scale,
+                      box.X + box.Width - 2.0f * scale, box.Y + 1.0f * scale);
+    graphics.DrawLine(&lightPen, box.X + 1.0f * scale, box.Y + 1.0f * scale,
+                      box.X + 1.0f * scale, box.Y + box.Height - 2.0f * scale);
+    graphics.DrawLine(&darkPen, box.X + 1.0f * scale, box.Y + box.Height - 2.0f * scale,
+                      box.X + box.Width - 2.0f * scale, box.Y + box.Height - 2.0f * scale);
+    graphics.DrawLine(&darkPen, box.X + box.Width - 2.0f * scale, box.Y + 1.0f * scale,
+                      box.X + box.Width - 2.0f * scale, box.Y + box.Height - 2.0f * scale);
+}
+
+void DrawPlayPauseGlyph(Graphics& graphics, const RectF& box, bool playing, Color color,
+                        float scale)
+{
+    SolidBrush brush(color);
+    const float centerX = box.X + box.Width * 0.5f;
+    const float centerY = box.Y + box.Height * 0.5f;
+
+    if (playing)
+    {
+        const float barWidth = 2.5f * scale;
+        const float barHeight = 7.0f * scale;
+        const float gap = 2.6f * scale;
+        graphics.FillRectangle(&brush, RectF(centerX - gap * 0.5f - barWidth,
+                                             centerY - barHeight * 0.5f, barWidth, barHeight));
+        graphics.FillRectangle(&brush, RectF(centerX + gap * 0.5f,
+                                             centerY - barHeight * 0.5f, barWidth, barHeight));
+    }
+    else
+    {
+        const float glyphHeight = 7.0f * scale;
+        const float glyphWidth = 6.0f * scale;
+        const PointF triangle[3] = {
+            PointF(centerX - glyphWidth * 0.5f + 0.7f * scale, centerY - glyphHeight * 0.5f),
+            PointF(centerX - glyphWidth * 0.5f + 0.7f * scale, centerY + glyphHeight * 0.5f),
+            PointF(centerX + glyphWidth * 0.5f + 0.7f * scale, centerY)
+        };
+        graphics.FillPolygon(&brush, triangle, 3);
+    }
+}
+
+void DrawSkipGlyph(Graphics& graphics, const RectF& box, bool forward, Color color, float scale)
+{
+    SolidBrush brush(color);
+    const float centerX = box.X + box.Width * 0.5f;
+    const float centerY = box.Y + box.Height * 0.5f;
+    const float glyphHeight = 7.0f * scale;
+    const float glyphWidth = 4.5f * scale;
+    const float barWidth = 1.6f * scale;
+    const float barGap = 1.0f * scale;
+
+    const float groupWidth = glyphWidth + barGap + barWidth;
+    const float left = centerX - groupWidth * 0.5f;
+    const float triangleLeft = forward ? left : left + barWidth + barGap;
+    const float triangleRight = triangleLeft + glyphWidth;
+    const float barX = forward ? left + glyphWidth + barGap : left;
+
+    const PointF triangle[3] = {
+        PointF(forward ? triangleLeft : triangleRight, centerY - glyphHeight * 0.5f),
+        PointF(forward ? triangleLeft : triangleRight, centerY + glyphHeight * 0.5f),
+        PointF(forward ? triangleRight : triangleLeft, centerY)
+    };
+    graphics.FillPolygon(&brush, triangle, 3);
+    graphics.FillRectangle(&brush, RectF(barX, centerY - glyphHeight * 0.5f, barWidth,
+                                         glyphHeight));
+}
+
+struct ResolvedFont
+{
+    const wchar_t* family;
+    float          size;
+    bool           bold;
+    bool           italic;
+    Color          color;
+};
+
+ResolvedFont ResolveFont(const FontSettings& settings, const wchar_t* defaultFamily,
+                         bool defaultBold, float autoSize, Color defaultColor, float scale)
+{
+    ResolvedFont font{};
+    font.family = settings.family.empty() ? defaultFamily : settings.family.c_str();
+    font.size = settings.sizePx > 0 ? static_cast<float>(settings.sizePx) * scale : autoSize;
+    font.bold = settings.family.empty() ? defaultBold : settings.bold;
+    font.italic = settings.italic;
+    font.color = settings.color == CLR_INVALID ? defaultColor : ToColor(settings.color);
+    return font;
+}
+} // namespace
+
+COLORREF ExtractAccent(const Bitmap& art)
+{
+    Bitmap thumb(24, 24, PixelFormat32bppARGB);
+    {
+        Graphics graphics(&thumb);
+        graphics.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+        graphics.SetPixelOffsetMode(PixelOffsetModeHighQuality);
+        graphics.DrawImage(const_cast<Bitmap*>(&art), Rect(0, 0, 24, 24));
+    }
+
+    BitmapData data{};
+    const Rect rect(0, 0, 24, 24);
+    if (thumb.LockBits(&rect, ImageLockModeRead, PixelFormat32bppARGB, &data) != Ok)
+    {
+        return kDefaultAccent;
+    }
+
+    double weightedR = 0.0, weightedG = 0.0, weightedB = 0.0, weight = 0.0;
+    double plainR = 0.0, plainG = 0.0, plainB = 0.0, plainCount = 0.0;
+
+    for (int y = 0; y < rect.Height; ++y)
+    {
+        const BYTE* row = static_cast<const BYTE*>(data.Scan0) + y * data.Stride;
+        for (int x = 0; x < rect.Width; ++x)
+        {
+            const BYTE b = row[x * 4 + 0];
+            const BYTE g = row[x * 4 + 1];
+            const BYTE r = row[x * 4 + 2];
+            const BYTE a = row[x * 4 + 3];
+            if (a < 128)
+            {
+                continue;
+            }
+
+            const double rf = r / 255.0;
+            const double gf = g / 255.0;
+            const double bf = b / 255.0;
+            const double maximum = std::max({ rf, gf, bf });
+            const double minimum = std::min({ rf, gf, bf });
+            const double saturation = (maximum > 0.0) ? (maximum - minimum) / maximum : 0.0;
+
+            double pixelWeight = saturation * saturation + 0.02;
+            if (maximum < 0.08 || minimum > 0.95)
+            {
+                pixelWeight *= 0.1;
+            }
+
+            weightedR += rf * pixelWeight;
+            weightedG += gf * pixelWeight;
+            weightedB += bf * pixelWeight;
+            weight += pixelWeight;
+
+            plainR += rf;
+            plainG += gf;
+            plainB += bf;
+            plainCount += 1.0;
+        }
+    }
+
+    thumb.UnlockBits(&data);
+
+    double r = 0.0, g = 0.0, b = 0.0;
+    if (weight > 0.5)
+    {
+        r = weightedR / weight;
+        g = weightedG / weight;
+        b = weightedB / weight;
+    }
+    else if (plainCount > 0.0)
+    {
+        r = plainR / plainCount;
+        g = plainG / plainCount;
+        b = plainB / plainCount;
+    }
+    else
+    {
+        return kDefaultAccent;
+    }
+
+    double h = 0.0, s = 0.0, l = 0.0;
+    RgbToHsl(r, g, b, h, s, l);
+    if (s < 0.12)
+    {
+        return kDefaultAccent;
+    }
+
+    s = std::max(s, 0.55);
+    l = std::clamp(l, 0.44, 0.60);
+    HslToRgb(h, s, l, r, g, b);
+
+    return RGB(static_cast<BYTE>(std::lround(r * 255.0)),
+               static_cast<BYTE>(std::lround(g * 255.0)),
+               static_cast<BYTE>(std::lround(b * 255.0)));
+}
+
+BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& view)
+{
+    BandLayout layout;
+
+    const float scale = (dpi == 0) ? 1.0f : static_cast<float>(dpi) / 96.0f;
+    const float width = static_cast<float>(rc.right - rc.left);
+    const float height = static_cast<float>(rc.bottom - rc.top);
+    if (width < 8.0f || height < 8.0f)
+    {
+        return layout;
+    }
+
+    const BandSettings fallbackSettings;
+    const BandSettings& settings = view.settings ? *view.settings : fallbackSettings;
+    const Palette palette = PaletteFor(settings.theme);
+    const Color accent = ResolveAccent(settings.theme, view.accent);
+
+    Graphics graphics(hdc);
+    graphics.SetSmoothingMode(SmoothingModeAntiAlias);
+    graphics.SetPixelOffsetMode(PixelOffsetModeHighQuality);
+    graphics.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+    graphics.SetTextRenderingHint(palette.bevel ? TextRenderingHintSystemDefault
+                                                : TextRenderingHintClearTypeGridFit);
+    graphics.SetCompositingMode(CompositingModeSourceOver);
+
+    const Color accentLight = Mix(accent, Color(255, 255, 255, 255), 0.24f);
+    const Color accentDark = Mix(accent, Color(255, 0, 0, 0), 0.42f);
+
+    const float inset = 1.0f * scale;
+    const RectF card(inset * 0.5f, inset * 0.5f, width - inset, height - inset);
+    const float radius = palette.radius * scale;
+
+    if (palette.bevel)
+    {
+        DrawBevel(graphics, card, scale, false);
+    }
+    else
+    {
+        GraphicsPath cardPath;
+        AddRoundedRect(cardPath, card, radius);
+
+        LinearGradientBrush background(card, palette.cardTop, palette.cardBottom,
+                                       LinearGradientModeVertical);
+        graphics.FillPath(&background, &cardPath);
+
+        if (palette.glossy)
+        {
+            graphics.SetClip(&cardPath);
+            const RectF glossRect(card.X, card.Y, card.Width, card.Height * 0.55f);
+            LinearGradientBrush gloss(glossRect, Color(110, 255, 255, 255),
+                                      Color(0, 255, 255, 255), LinearGradientModeVertical);
+            graphics.FillRectangle(&gloss, glossRect);
+            graphics.ResetClip();
+        }
+
+        if (palette.glow)
+        {
+            for (int i = 3; i >= 1; --i)
+            {
+                const BYTE alpha = static_cast<BYTE>(35 + (3 - i) * 55);
+                Pen glow(WithAlpha(accent, alpha), static_cast<float>(i) * 1.8f * scale);
+                graphics.DrawPath(&glow, &cardPath);
+            }
+        }
+        else if (palette.border.GetA() > 0)
+        {
+            Pen border(palette.border, 1.0f * scale);
+            graphics.DrawPath(&border, &cardPath);
+        }
+    }
+
+    const float padX = std::round(6.0f * scale);
+    const float padY = std::round(2.0f * scale);
+
+    const float artSize = height - padY * 2.0f - 1.0f * scale;
+    const RectF artRect(padX, (height - artSize) * 0.5f, artSize, artSize);
+    const float artRadius = artSize * palette.artRounding;
+
+    const float buttonSize = std::round(16.0f * scale);
+    const float buttonGap = std::round(3.0f * scale);
+    float textRight = width - padX;
+    if (view.hasSession)
+    {
+        const float buttonY = (height - buttonSize) * 0.5f;
+        const auto makeRect = [&](float x)
+        {
+            return RECT{ static_cast<LONG>(std::lround(x)),
+                         static_cast<LONG>(std::lround(buttonY)),
+                         static_cast<LONG>(std::lround(x + buttonSize)),
+                         static_cast<LONG>(std::lround(buttonY + buttonSize)) };
+        };
+
+        const float nextX = textRight - buttonSize;
+        layout.next = makeRect(nextX);
+        layout.hasNext = true;
+
+        const float badgeX = nextX - buttonGap - buttonSize;
+        layout.badge = makeRect(badgeX);
+        layout.hasBadge = true;
+
+        const float previousX = badgeX - buttonGap - buttonSize;
+        layout.previous = makeRect(previousX);
+        layout.hasPrevious = true;
+
+        textRight = previousX - std::round(6.0f * scale);
+    }
+
+    const float textLeft = artRect.X + artRect.Width + std::round(8.0f * scale);
+
+    const float contentTop = padY;
+    const float contentBottom = height - padY - (settings.showProgress ? 3.0f * scale : 0.0f);
+    const float availableHeight = contentBottom - contentTop;
+
+    const bool twoLines = !view.subtitle.empty();
+    ResolvedFont titleFontSpec = ResolveFont(
+        settings.titleFont, palette.titleFamily, palette.titleBold,
+        std::clamp(std::round(height * 0.40f), 11.0f * scale, 15.0f * scale), palette.title,
+        scale);
+    ResolvedFont subtitleFontSpec = ResolveFont(
+        settings.artistFont, palette.subtitleFamily, false,
+        std::clamp(std::round(height * 0.31f), 9.0f * scale, 12.0f * scale), palette.subtitle,
+        scale);
+
+    float blockHeight = titleFontSpec.size + (twoLines ? subtitleFontSpec.size : 0.0f);
+    if (blockHeight > availableHeight && blockHeight > 0.0f)
+    {
+        const float fit = availableHeight / blockHeight;
+        titleFontSpec.size *= fit;
+        subtitleFontSpec.size *= fit;
+        blockHeight = availableHeight;
+    }
+
+    const float textTop = contentTop + (availableHeight - blockHeight) * 0.5f;
+
+    {
+        GraphicsPath artPath;
+        AddRoundedRect(artPath, artRect, artRadius);
+
+        if (view.art && view.art->GetLastStatus() == Ok)
+        {
+            graphics.SetClip(&artPath);
+            graphics.DrawImage(view.art, artRect);
+            graphics.ResetClip();
+        }
+        else
+        {
+            LinearGradientBrush placeholder(artRect, accentLight, accentDark, 60.0f);
+            graphics.FillPath(&placeholder, &artPath);
+
+            FontFamily symbolFamily(L"Segoe UI Symbol");
+            FontFamily uiFamily(L"Segoe UI");
+            const FontFamily* family = symbolFamily.IsAvailable() ? &symbolFamily : &uiFamily;
+            Font noteFont(family, artSize * 0.50f, FontStyleRegular, UnitPixel);
+
+            StringFormat centered;
+            centered.SetAlignment(StringAlignmentCenter);
+            centered.SetLineAlignment(StringAlignmentCenter);
+
+            SolidBrush noteBrush(Color(225, 255, 255, 255));
+            graphics.DrawString(L"\u266A", -1, &noteFont, artRect, &centered, &noteBrush);
+        }
+
+        if (palette.bevel)
+        {
+            Pen black(Color(255, 0, 0, 0), 1.0f * scale);
+            graphics.DrawPath(&black, &artPath);
+            Pen light(Color(255, 255, 255, 255), 1.0f * scale);
+            graphics.DrawLine(&light, artRect.X + 1.0f * scale, artRect.Y + 1.0f * scale,
+                              artRect.X + artRect.Width - 2.0f * scale,
+                              artRect.Y + 1.0f * scale);
+            graphics.DrawLine(&light, artRect.X + 1.0f * scale, artRect.Y + 1.0f * scale,
+                              artRect.X + 1.0f * scale,
+                              artRect.Y + artRect.Height - 2.0f * scale);
+            Pen dark(Color(255, 128, 128, 128), 1.0f * scale);
+            graphics.DrawLine(&dark, artRect.X + 1.0f * scale,
+                              artRect.Y + artRect.Height - 2.0f * scale,
+                              artRect.X + artRect.Width - 2.0f * scale,
+                              artRect.Y + artRect.Height - 2.0f * scale);
+            graphics.DrawLine(&dark, artRect.X + artRect.Width - 2.0f * scale,
+                              artRect.Y + 1.0f * scale,
+                              artRect.X + artRect.Width - 2.0f * scale,
+                              artRect.Y + artRect.Height - 2.0f * scale);
+        }
+        else
+        {
+            Pen artBorder(Color(44, 255, 255, 255), 1.0f * scale);
+            graphics.DrawPath(&artBorder, &artPath);
+        }
+    }
+
+    {
+        FontFamily titleFamily(titleFontSpec.family);
+        FontFamily subtitleFamily(subtitleFontSpec.family);
+        FontFamily uiFamily(L"Segoe UI");
+
+        const FontFamily* titleFamilyPtr = titleFamily.IsAvailable() ? &titleFamily : &uiFamily;
+        const FontFamily* subtitleFamilyPtr =
+            subtitleFamily.IsAvailable() ? &subtitleFamily : &uiFamily;
+
+        INT titleStyle = FontStyleRegular;
+        if (titleFontSpec.bold) titleStyle |= FontStyleBold;
+        if (titleFontSpec.italic) titleStyle |= FontStyleItalic;
+
+        INT subtitleStyle = FontStyleRegular;
+        if (subtitleFontSpec.bold) subtitleStyle |= FontStyleBold;
+        if (subtitleFontSpec.italic) subtitleStyle |= FontStyleItalic;
+
+        Font titleFont(titleFamilyPtr, titleFontSpec.size, titleStyle, UnitPixel);
+        Font subtitleFont(subtitleFamilyPtr, subtitleFontSpec.size, subtitleStyle, UnitPixel);
+
+        StringFormat textFormat;
+        textFormat.SetTrimming(StringTrimmingEllipsisCharacter);
+        textFormat.SetFormatFlags(StringFormatFlagsNoWrap);
+        textFormat.SetLineAlignment(StringAlignmentCenter);
+        textFormat.SetAlignment(StringAlignmentNear);
+
+        const std::wstring title = view.hasSession ? view.title : view.emptyText;
+        const Color titleColor = view.hasSession ? titleFontSpec.color : palette.subtitle;
+        const RectF titleRect(textLeft, textTop, textRight - textLeft,
+                              titleFontSpec.size + 1.0f * scale);
+
+        if (palette.textShadow)
+        {
+            SolidBrush shadow(Color(120, 0, 0, 0));
+            const RectF shadowRect(titleRect.X + 1.0f * scale, titleRect.Y + 1.0f * scale,
+                                   titleRect.Width, titleRect.Height);
+            graphics.DrawString(title.c_str(), -1, &titleFont, shadowRect, &textFormat, &shadow);
+        }
+
+        SolidBrush titleBrush(titleColor);
+        graphics.DrawString(title.c_str(), -1, &titleFont, titleRect, &textFormat, &titleBrush);
+
+        if (twoLines)
+        {
+            const RectF subtitleRect(textLeft, textTop + titleFontSpec.size,
+                                     textRight - textLeft, subtitleFontSpec.size + 1.0f * scale);
+            if (palette.textShadow)
+            {
+                SolidBrush shadow(Color(110, 0, 0, 0));
+                const RectF shadowRect(subtitleRect.X + 1.0f * scale,
+                                       subtitleRect.Y + 1.0f * scale, subtitleRect.Width,
+                                       subtitleRect.Height);
+                graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, shadowRect,
+                                    &textFormat, &shadow);
+            }
+
+            SolidBrush subtitleBrush(subtitleFontSpec.color);
+            graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, subtitleRect,
+                                &textFormat, &subtitleBrush);
+        }
+    }
+
+    const bool hasProgress = view.hasSession && view.durationMs > 0 && settings.showProgress &&
+                             textRight > textLeft + 2.0f * scale;
+    if (hasProgress)
+    {
+        const float fraction = std::clamp(
+            view.seeking ? view.seekFraction
+                         : static_cast<float>(static_cast<double>(view.positionMs) /
+                                              static_cast<double>(view.durationMs)),
+            0.0f, 1.0f);
+        const float y = height - 3.0f * scale;
+        const float trackWidth = textRight - textLeft;
+
+        layout.progress = RECT{ static_cast<LONG>(std::lround(textLeft)),
+                                static_cast<LONG>(std::lround(y - 4.0f * scale)),
+                                static_cast<LONG>(std::lround(textRight)),
+                                static_cast<LONG>(std::lround(y + 4.0f * scale)) };
+        layout.hasProgress = true;
+
+        if (palette.progress == 1)
+        {
+            const RectF box(textLeft, y - 2.5f * scale, trackWidth, 5.0f * scale);
+            SolidBrush face(Color(255, 160, 160, 160));
+            graphics.FillRectangle(&face, box);
+            Pen black(Color(255, 0, 0, 0), 1.0f * scale);
+            graphics.DrawRectangle(&black, box);
+            Pen dark(Color(255, 96, 96, 96), 1.0f * scale);
+            graphics.DrawLine(&dark, box.X + 1.0f * scale, box.Y + 1.0f * scale,
+                              box.X + box.Width - 2.0f * scale, box.Y + 1.0f * scale);
+            Pen light(Color(255, 255, 255, 255), 1.0f * scale);
+            graphics.DrawLine(&light, box.X + 1.0f * scale,
+                              box.Y + box.Height - 2.0f * scale,
+                              box.X + box.Width - 2.0f * scale,
+                              box.Y + box.Height - 2.0f * scale);
+
+            if (fraction > 0.0f)
+            {
+                SolidBrush fill(Color(255, 0, 0, 128));
+                graphics.FillRectangle(&fill, RectF(box.X + 1.0f * scale, box.Y + 1.0f * scale,
+                                                    (box.Width - 2.0f * scale) * fraction,
+                                                    box.Height - 2.0f * scale));
+            }
+        }
+        else
+        {
+            Color trackColor(36, 255, 255, 255);
+            if (palette.progress == 2) trackColor = Color(80, 255, 255, 255);
+            if (palette.progress == 3) trackColor = Color(60, 255, 255, 255);
+            if (palette.progress == 4) trackColor = Color(60, accent.GetR(), accent.GetG(),
+                                                          accent.GetB());
+
+            Pen track(trackColor, 2.0f * scale);
+            if (palette.progress == 0 || palette.progress == 2 || palette.progress == 4)
+            {
+                track.SetLineCap(LineCapRound, LineCapRound, DashCapRound);
+            }
+            graphics.DrawLine(&track, textLeft, y, textRight, y);
+
+            if (fraction > 0.0f)
+            {
+                const float progressX = textLeft + trackWidth * fraction;
+                if (palette.progress == 4)
+                {
+                    Pen glow(WithAlpha(accent, 60), 5.0f * scale);
+                    glow.SetLineCap(LineCapRound, LineCapRound, DashCapRound);
+                    graphics.DrawLine(&glow, textLeft, y, progressX, y);
+                }
+
+                Pen progress(accent, 2.0f * scale);
+                if (palette.progress != 3)
+                {
+                    progress.SetLineCap(LineCapRound, LineCapRound, DashCapRound);
+                }
+                graphics.DrawLine(&progress, textLeft, y, progressX, y);
+            }
+
+            if ((view.hover == BandControl::Progress || view.seeking) && palette.progress != 3)
+            {
+                const float thumbX = textLeft + trackWidth * fraction;
+                SolidBrush thumb(accent);
+                graphics.FillEllipse(&thumb, thumbX - 3.0f * scale, y - 3.0f * scale,
+                                     6.0f * scale, 6.0f * scale);
+                Pen thumbRing(Color(220, 255, 255, 255), 1.0f * scale);
+                graphics.DrawEllipse(&thumbRing, thumbX - 3.0f * scale, y - 3.0f * scale,
+                                     6.0f * scale, 6.0f * scale);
+            }
+        }
+    }
+
+    const auto drawButton = [&](const RECT& rect, BandControl control, bool play)
+    {
+        const bool hovered = view.hover == control;
+        const float size = static_cast<float>(rect.right - rect.left);
+        const RectF box(static_cast<float>(rect.left), static_cast<float>(rect.top), size, size);
+        Color glyphColor(255, 255, 255, 255);
+
+        switch (palette.button)
+        {
+        case 1: // Win9x 3D
+        {
+            DrawBevel(graphics, box, scale, hovered);
+            glyphColor = Color(255, 0, 0, 0);
+            break;
+        }
+        case 2: // glass
+        {
+            SolidBrush fill(Color(static_cast<BYTE>(hovered ? 84 : 46), 255, 255, 255));
+            graphics.FillEllipse(&fill, box);
+            Pen border(Color(170, 255, 255, 255), 1.0f * scale);
+            graphics.DrawEllipse(&border, box);
+            if (play)
+            {
+                SolidBrush accentFill(Color(210, accent.GetR(), accent.GetG(), accent.GetB()));
+                const RectF inner(box.X + 2.0f * scale, box.Y + 2.0f * scale,
+                                  box.Width - 4.0f * scale, box.Height - 4.0f * scale);
+                graphics.FillEllipse(&accentFill, inner);
+            }
+            glyphColor = Color(255, 255, 255, 255);
+            break;
+        }
+        case 3: // flat / UWP
+        {
+            if (play)
+            {
+                SolidBrush fill(hovered ? Mix(accent, Color(255, 255, 255, 255), 0.16f) : accent);
+                graphics.FillEllipse(&fill, box);
+                glyphColor = Color(255, 255, 255, 255);
+            }
+            else
+            {
+                if (hovered)
+                {
+                    SolidBrush fill(Color(34, 255, 255, 255));
+                    graphics.FillEllipse(&fill, box);
+                }
+                glyphColor = hovered ? Color(255, 250, 250, 252)
+                                     : Color(215, 205, 210, 222);
+            }
+            break;
+        }
+        case 4: // neon outline
+        {
+            SolidBrush fill(Color(static_cast<BYTE>(hovered ? 54 : 24), accent.GetR(),
+                                  accent.GetG(), accent.GetB()));
+            graphics.FillEllipse(&fill, box);
+            Pen border(WithAlpha(accent, static_cast<BYTE>(hovered ? 255 : 150)),
+                       1.0f * scale);
+            graphics.DrawEllipse(&border, box);
+            glyphColor = hovered ? Color(255, 255, 255, 255) : accent;
+            break;
+        }
+        case 0:
+        default: // midnight
+        {
+            if (play)
+            {
+                SolidBrush fill(hovered ? Mix(accent, Color(255, 255, 255, 255), 0.16f) : accent);
+                graphics.FillEllipse(&fill, box);
+                Pen ring(Color(static_cast<BYTE>(hovered ? 110 : 60), 255, 255, 255),
+                         1.0f * scale);
+                graphics.DrawEllipse(&ring, box);
+            }
+            else
+            {
+                if (hovered)
+                {
+                    SolidBrush fill(Color(34, 255, 255, 255));
+                    graphics.FillEllipse(&fill, box);
+                }
+                glyphColor = hovered ? Color(255, 250, 250, 252)
+                                     : Color(215, 205, 210, 222);
+            }
+            break;
+        }
+        }
+
+        if (play)
+        {
+            DrawPlayPauseGlyph(graphics, box, view.isPlaying, glyphColor, scale);
+        }
+        else
+        {
+            DrawSkipGlyph(graphics, box, control == BandControl::Next, glyphColor, scale);
+        }
+    };
+
+    if (layout.hasPrevious)
+    {
+        drawButton(layout.previous, BandControl::Previous, false);
+    }
+    if (layout.hasNext)
+    {
+        drawButton(layout.next, BandControl::Next, false);
+    }
+    if (layout.hasBadge)
+    {
+        drawButton(layout.badge, BandControl::PlayPause, true);
+    }
+
+    return layout;
+}
