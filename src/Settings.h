@@ -42,6 +42,7 @@ struct BandSettings
     SubtitleMode subtitle = SubtitleMode::Artist;
     bool         showProgress = true;
     bool         uppercaseTitle = false;
+    bool         scrollLongText = false;
     std::wstring emptyText = L"Nothing playing";
 
     FontSettings titleFont;

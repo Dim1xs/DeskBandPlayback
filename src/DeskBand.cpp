@@ -26,6 +26,7 @@ static const WCHAR g_szDeskBandPlaybackClass[] = L"DeskBandPlaybackClass";
 //
 static ULONG_PTR g_gdiplusToken = 0;
 static LONG      g_gdiplusUsers = 0;
+constexpr UINT_PTR kScrollTimerId = 1001;
 
 static void AcquireGdiplus()
 {
@@ -550,6 +551,8 @@ void CDeskBand::OnPaint(const HDC hdcIn)
     view.accent       = m_accent;
     view.hover        = m_hover;
     view.settings     = &m_settings;
+    view.scrollText      = m_settings.scrollLongText;
+    view.scrollElapsedMs = GetTickCount64() - m_scrollEpochMs;
 
     UINT dpi = GetDpiForWindow(m_hwnd);
     if (dpi == 0)
@@ -566,6 +569,18 @@ void CDeskBand::OnPaint(const HDC hdcIn)
     m_hasPrevious = layout.hasPrevious;
     m_hasNext = layout.hasNext;
     m_hasProgress = layout.hasProgress;
+
+    const bool wantScrollTimer = m_settings.scrollLongText && layout.scrollActive;
+    if (wantScrollTimer && !m_scrollTimer)
+    {
+        m_scrollEpochMs = GetTickCount64();
+        m_scrollTimer = SetTimer(m_hwnd, kScrollTimerId, 33, nullptr); // ~30fps
+    }
+    else if (!wantScrollTimer && m_scrollTimer)
+    {
+        KillTimer(m_hwnd, kScrollTimerId);
+        m_scrollTimer = 0;
+    }
 
     if (hBufferedPaint)
     {
@@ -613,6 +628,12 @@ void CDeskBand::OnPlaybackUpdated()
     m_title      = snapshot->title;
     m_artist     = snapshot->artist;
     m_album      = snapshot->album;
+
+    if (snapshot->title != m_title)
+    {
+        m_scrollEpochMs = GetTickCount64();
+    }
+    m_title = snapshot->title;
 
     if (!m_hasSession && m_hover != BandControl::None)
     {
@@ -723,6 +744,11 @@ LRESULT CALLBACK CDeskBand::WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
     switch (uMsg)
     {
     case WM_DESTROY:
+        if (pDeskBand->m_scrollTimer)
+        {
+            KillTimer(hwnd, pDeskBand->m_scrollTimer);
+            pDeskBand->m_scrollTimer = 0;
+        }
         pDeskBand->m_media.Stop();
         return 0;
 
@@ -847,6 +873,14 @@ LRESULT CALLBACK CDeskBand::WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
                 SetCursor(LoadCursor(NULL, IDC_HAND));
                 return TRUE;
             }
+        }
+        break;
+
+    case WM_TIMER:
+        if (wParam == kScrollTimerId)
+        {
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
         }
         break;
     }

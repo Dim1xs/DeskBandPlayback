@@ -457,6 +457,27 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
                                         : Color(100, 255, 255, 255) };
     };
 
+    const auto marqueeOffset = [&](float overflow) -> float
+    {
+        if (!view.scrollText || overflow <= 0.5f)
+        {
+            return 0.0f;
+        }
+        constexpr ULONGLONG kLeadPauseMs = 900;
+        constexpr ULONGLONG kEndPauseMs = 1200;
+        const float speed = 36.0f * scale; // px per sec
+        if (view.scrollElapsedMs <= kLeadPauseMs)
+        {
+            return 0.0f;
+        }
+        const double scrollMs = static_cast<double>(overflow) / speed * 1000.0;
+        const double cycleMs = scrollMs + static_cast<double>(kEndPauseMs);
+        const ULONGLONG active = view.scrollElapsedMs - kLeadPauseMs;
+        const double t = static_cast<double>(active % static_cast<ULONGLONG>(cycleMs));
+        const float progress = static_cast<float>(std::min(t / scrollMs, 1.0));
+        return overflow * progress;
+    };
+
     if (!palette.useTaskbarBackground)
     {
         const float inset = 1.0f * scale;
@@ -654,34 +675,90 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
         const RectF titleRect(textLeft, textTop, textRight - textLeft,
             titleFontSpec.size + 1.0f * scale);
 
+        StringFormat measureFormat;
+        measureFormat.SetFormatFlags(StringFormatFlagsNoWrap);
+        measureFormat.SetTrimming(StringTrimmingNone);
+        measureFormat.SetAlignment(StringAlignmentNear);
+        measureFormat.SetLineAlignment(StringAlignmentCenter);
+
+        RectF titleBounds(0.0f, 0.0f, 0.0f, 0.0f);
+        graphics.MeasureString(title.c_str(), -1, &titleFont, PointF(0.0f, 0.0f),
+            &measureFormat, &titleBounds);
+        const float titleOverflow = std::max(0.0f, titleBounds.Width - titleRect.Width);
+
+        const float titleOffset = marqueeOffset(titleOverflow);
+        const float titleDrawWidth = titleOffset > 0.0f
+            ? titleBounds.Width + 2.0f * scale
+            : titleRect.Width;
+        if (titleOffset > 0.0f)
+        {
+            graphics.SetClip(titleRect);
+        }
+
         const auto titleShadow = shadowFor(titleColor);
         if (titleShadow.on)
         {
             SolidBrush shadow(titleShadow.color);
-            const RectF shadowRect(titleRect.X + 1.0f * scale, titleRect.Y + 1.0f * scale,
-                titleRect.Width, titleRect.Height);
-            graphics.DrawString(title.c_str(), -1, &titleFont, shadowRect, &textFormat, &shadow);
+            const RectF shadowRect(titleRect.X - titleOffset + 1.0f * scale,
+                titleRect.Y + 1.0f * scale, titleDrawWidth, titleRect.Height);
+            graphics.DrawString(title.c_str(), -1, &titleFont, shadowRect, &textFormat,
+                &shadow);
         }
         SolidBrush titleBrush(titleColor);
-        graphics.DrawString(title.c_str(), -1, &titleFont, titleRect, &textFormat, &titleBrush);
+        const RectF titleDrawRect(titleRect.X - titleOffset, titleRect.Y, titleDrawWidth,
+            titleRect.Height);
+        graphics.DrawString(title.c_str(), -1, &titleFont, titleDrawRect, &textFormat,
+            &titleBrush);
+        if (titleOffset > 0.0f)
+        {
+            graphics.ResetClip();
+        }
 
         if (twoLines)
         {
             const RectF subtitleRect(textLeft, textTop + titleFontSpec.size,
                 textRight - textLeft, subtitleFontSpec.size + 1.0f * scale);
+
+            RectF subtitleBounds(0.0f, 0.0f, 0.0f, 0.0f);
+            graphics.MeasureString(view.subtitle.c_str(), -1, &subtitleFont,
+                PointF(0.0f, 0.0f), &measureFormat, &subtitleBounds);
+            const float subtitleOverflow =
+                std::max(0.0f, subtitleBounds.Width - subtitleRect.Width);
+
+            const float subtitleOffset = marqueeOffset(subtitleOverflow);
+            const float subtitleDrawWidth = subtitleOffset > 0.0f
+                ? subtitleBounds.Width + 2.0f * scale
+                : subtitleRect.Width;
+            if (subtitleOffset > 0.0f)
+            {
+                graphics.SetClip(subtitleRect);
+            }
+
             const auto subShadow = shadowFor(subtitleFontSpec.color);
             if (subShadow.on)
             {
                 SolidBrush shadow(subShadow.color);
-                const RectF shadowRect(subtitleRect.X + 1.0f * scale,
-                    subtitleRect.Y + 1.0f * scale, subtitleRect.Width,
-                    subtitleRect.Height);
+                const RectF shadowRect(subtitleRect.X - subtitleOffset + 1.0f * scale,
+                    subtitleRect.Y + 1.0f * scale, subtitleDrawWidth, subtitleRect.Height);
                 graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, shadowRect,
                     &textFormat, &shadow);
             }
             SolidBrush subtitleBrush(subtitleFontSpec.color);
-            graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, subtitleRect,
+            const RectF subtitleDrawRect(subtitleRect.X - subtitleOffset, subtitleRect.Y,
+                subtitleDrawWidth, subtitleRect.Height);
+            graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, subtitleDrawRect,
                 &textFormat, &subtitleBrush);
+            if (subtitleOffset > 0.0f)
+            {
+                graphics.ResetClip();
+            }
+
+            layout.scrollActive = view.scrollText &&
+                (titleOverflow > 0.5f || subtitleOverflow > 0.5f);
+        }
+        else
+        {
+            layout.scrollActive = view.scrollText && titleOverflow > 0.5f;
         }
     }
 

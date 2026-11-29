@@ -101,6 +101,7 @@ private:
     CMediaSession                    m_media;          // SMTC polling worker
     std::unique_ptr<Gdiplus::Bitmap> m_art;            // decoded album art
     uint64_t                         m_artToken = 0;   // identifies m_art
+    UINT_PTR                         m_scrollTimer  = 0;
     bool                             m_hasSession = false;
     bool                             m_isPlaying = false;
     std::wstring                     m_title;
@@ -108,6 +109,7 @@ private:
     std::wstring                     m_album;
     long long                        m_positionMs = 0;
     long long                        m_durationMs = 0;
+    long long                        m_scrollEpochMs = 0;
     COLORREF                         m_accent = RGB(0x8B, 0x5C, 0xF6);
     RECT                             m_badgeRect{};
     RECT                             m_previousRect{};

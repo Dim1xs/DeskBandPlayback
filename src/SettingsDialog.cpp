@@ -21,6 +21,7 @@ enum ControlId : int
     ID_SUBTITLE,
     ID_SHOW_PROGRESS,
     ID_UPPERCASE,
+    ID_SCROLL_TEXT,
     ID_EMPTY_TEXT,
     ID_TITLE_FONT,
     ID_ARTIST_FONT,
@@ -41,6 +42,7 @@ struct DialogState
     HWND      emptyEdit = nullptr;
     HWND      titleFontButton = nullptr;
     HWND      artistFontButton = nullptr;
+    HWND      scrollCheck = nullptr;
     UINT      dpi = 96;
     BandSettings draft;
     std::function<void(const BandSettings&)> onApply;
@@ -164,6 +166,8 @@ void WriteControls(DialogState* state)
         state->draft.showProgress ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(state->uppercaseCheck, BM_SETCHECK,
         state->draft.uppercaseTitle ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(state->scrollCheck, BM_SETCHECK,
+        state->draft.scrollLongText ? BST_CHECKED : BST_UNCHECKED, 0);
     SetWindowTextW(state->emptyEdit, state->draft.emptyText.c_str());
     UpdateFontButtons(state);
 }
@@ -191,6 +195,8 @@ void ReadControls(DialogState* state)
         SendMessageW(state->showProgressCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
     state->draft.uppercaseTitle =
         SendMessageW(state->uppercaseCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    state->draft.scrollLongText =
+        SendMessageW(state->scrollCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
 
     wchar_t empty[256]{};
     GetWindowTextW(state->emptyEdit, empty, ARRAYSIZE(empty));
@@ -249,10 +255,13 @@ void CreateControls(DialogState* state)
 
     state->showProgressCheck = CreateControl(
         parent, state->instance, L"BUTTON", L"Show progress", BS_AUTOCHECKBOX | WS_TABSTOP,
-        S(28), S(208), S(140), S(22), ID_SHOW_PROGRESS, font);
+        S(28), S(208), S(120), S(22), ID_SHOW_PROGRESS, font);
     state->uppercaseCheck = CreateControl(
         parent, state->instance, L"BUTTON", L"Uppercase title", BS_AUTOCHECKBOX | WS_TABSTOP,
-        S(180), S(208), S(180), S(22), ID_UPPERCASE, font);
+        S(152), S(208), S(120), S(22), ID_UPPERCASE, font);
+    state->scrollCheck = CreateControl(
+        parent, state->instance, L"BUTTON", L"Scroll long text", BS_AUTOCHECKBOX | WS_TABSTOP,
+        S(276), S(208), S(170), S(22), ID_SCROLL_TEXT, font);
 
     CreateControl(parent, state->instance, L"BUTTON", L"Text", BS_GROUPBOX, S(16), S(264),
                   S(438), S(180), 0, font);
@@ -431,6 +440,12 @@ LRESULT CALLBACK DialogProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         case ID_UPPERCASE:
             state->draft.uppercaseTitle =
                 SendMessageW(state->uppercaseCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            InvalidateRect(state->preview, nullptr, TRUE);
+            break;
+
+        case ID_SCROLL_TEXT:
+            state->draft.scrollLongText =
+                SendMessageW(state->scrollCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
             InvalidateRect(state->preview, nullptr, TRUE);
             break;
 

@@ -31,12 +31,14 @@ struct TrackView
     bool         hasSession = false;
     bool         isPlaying  = false;
     bool         seeking    = false;
-    bool     hasBackground = false;
+    bool         hasBackground = false;
+    bool         scrollText = false;
     std::wstring title;
     std::wstring subtitle;
     std::wstring emptyText;
     long long    positionMs = 0;
     long long    durationMs = 0;
+    long long    scrollElapsedMs = 0;
     float        seekFraction = 0.0f; // used while dragging the progress bar
     Gdiplus::Bitmap* art   = nullptr; // borrowed, may be null
     COLORREF     accent    = RGB(0x8B, 0x5C, 0xF6);
@@ -55,6 +57,7 @@ struct BandLayout
     bool hasPrevious = false;
     bool hasNext = false;
     bool hasProgress = false;
+    bool scrollActive = false;
 };
 
 BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& view);
