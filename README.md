@@ -1,4 +1,5 @@
-# DeskBand Playback
+# DeskBand Playback 
+![](/.res/tQaRrxI8gg.png)
 
 A Windows taskbar desk band that shows what is currently playing, styled as a
 small "now playing" card: album art, track title, artist, a progress line tinted
@@ -7,8 +8,6 @@ with the cover's dominant colour, and transport controls.
 It replaces the plain Microsoft DeskBand SDK sample and uses the modern
 System Media Transport Controls API, so it works with any player that integrates
 with Windows media controls (Spotify, browsers, foobar2000, VLC, etc.).
-
-![](/.res/tQaRrxI8gg.png)
 
 ![](/.res/explorer_A3jBvSlWpI.png)
 
