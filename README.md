@@ -9,6 +9,7 @@ System Media Transport Controls API, so it works with any player that integrates
 with Windows media controls (Spotify, browsers, foobar2000, VLC, etc.).
 
 ![](/.res/tQaRrxI8gg.png)
+
 ![](/.res/explorer_A3jBvSlWpI.png)
 
 ## Features
