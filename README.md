@@ -103,14 +103,6 @@ The band may only appear after opening the Toolbars menu a second time.
 If nothing is playing, the band shows "Nothing playing" with a music-note
 placeholder.
 
-## Controls
-
-| Area                | Action              |
-| ------------------- | ------------------- |
-| Left arrow button   | Previous track      |
-| Centre button       | Play / pause        |
-| Right arrow button  | Next track          |
-
 ## Reload after rebuilding
 
 Explorer keeps the DLL loaded while the toolbar is enabled, so the linker
@@ -128,17 +120,6 @@ regsvr32 /u build\x64\Debug\DeskBandPlayback.dll
 or `uninstall.bat`
 
 Then disable the toolbar in the taskbar menu.
-
-## Project layout
-
-| File               | Purpose                                                        |
-| ------------------ | -------------------------------------------------------------- |
-| `DeskBand.h/.cpp`  | COM desk band object, window, painting, input and hit testing. |
-| `MediaSession.h/.cpp` | SMTC polling worker (C++/WinRT) and playback snapshots.    |
-| `Renderer.h/.cpp`  | GDI+ card rendering, album art, text and controls.             |
-| `ClassFactory.*`   | COM class factory.                                             |
-| `DllMain.cpp`      | DLL exports and per-user COM registration.                     |
-| `CMakeLists.txt`   | Build, C++/WinRT include discovery and linking.                |
 
 # todo
 - custom themes creation
