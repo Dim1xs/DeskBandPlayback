@@ -50,6 +50,15 @@ Build it by yourself or get a latest release from [Releases](https://github.com/
 
 ![](/.res/TXefsdesCi.png)
 
+- Black
+
+![](/.res/KN4RCWcWbD.png)
+
+- Taskbar ( seems to support TransculentTB )
+
+![](/.res/l2L4crIivX.png)
+![](/.res/NDdPeNABQy.png)
+
 - Neon
 
 ![](/.res/zORTTXqiiw.png)
