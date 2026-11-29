@@ -10,6 +10,8 @@ enum class ThemeId : int
     Win9x,
     LiquidGlass,
     Uwp,
+    Black,
+    Taskbar,
     Neon,
     Paper,
     Count

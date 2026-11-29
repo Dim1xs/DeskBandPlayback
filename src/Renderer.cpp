@@ -31,6 +31,7 @@ struct Palette
     bool  titleBold;
     int   button;   // 0 circle, 1 3D square, 2 glass, 3 flat, 4 outline
     int   progress; // 0 rounded, 1 sunken, 2 glass, 3 flat, 4 glow
+    bool  useTaskbarBackground;
 };
 
 Palette PaletteFor(ThemeId theme)
@@ -41,34 +42,44 @@ Palette PaletteFor(ThemeId theme)
         return { Color(255, 192, 192, 192), Color(255, 192, 192, 192),
                  Color(255, 0, 0, 0), Color(255, 0, 0, 0), Color(255, 64, 64, 64),
                  Color(255, 0, 0, 128), 0.0f, 0.0f, true, false, false, false,
-                 L"MS Sans Serif", L"MS Sans Serif", true, 1, 1 };
+                 L"MS Sans Serif", L"MS Sans Serif", true, 1, 1, false };
     case ThemeId::LiquidGlass:
         return { Color(190, 246, 249, 255), Color(150, 200, 214, 238),
                  Color(160, 255, 255, 255), Color(255, 255, 255, 255),
                  Color(235, 236, 246, 255), Color(255, 150, 190, 255), 15.0f,
                  0.24f, false, true, true, false, L"Segoe UI Semibold", L"Segoe UI",
-                 false, 2, 2 };
+                 false, 2, 2, false };
     case ThemeId::Uwp:
         return { Color(255, 32, 32, 32), Color(255, 26, 26, 26), Color(0, 0, 0, 0),
                  Color(255, 255, 255, 255), Color(255, 170, 170, 170),
                  Color(255, 0, 120, 215), 4.0f, 0.06f, false, false, false, false,
-                 L"Segoe UI Semibold", L"Segoe UI", false, 3, 3 };
+                 L"Segoe UI Semibold", L"Segoe UI", false, 3, 3, false };
+    case ThemeId::Black:
+        return { Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0),
+                 Color(255, 255, 255, 255), Color(255, 170, 170, 170),
+                 Color(255, 0, 120, 215), 4.0f, 0.06f, false, false, false, false,
+                 L"Segoe UI Semibold", L"Segoe UI", false, 3, 3, false };
+    case ThemeId::Taskbar:
+        return { Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0),
+                 Color(255, 255, 255, 255), Color(200, 220, 225, 235),
+                 Color(255, 0, 120, 215), 0.0f, 0.16f, false, false, true, false,
+                 L"Segoe UI Semibold", L"Segoe UI", false, 0, 0, true };
     case ThemeId::Neon:
-        return { Color(255, 10, 10, 18), Color(255, 3, 3, 8), Color(255, 0, 230, 255),
+        return { Color(16, 16, 16, 1), Color(16, 16, 16, 1), Color(255, 0, 230, 255),
                  Color(255, 230, 250, 255), Color(255, 120, 220, 255),
                  Color(255, 0, 230, 255), 6.0f, 0.12f, false, false, false, true,
-                 L"Consolas", L"Consolas", true, 4, 4 };
+                 L"Consolas", L"Consolas", true, 4, 4, false };
     case ThemeId::Paper:
         return { Color(255, 250, 247, 240), Color(255, 242, 238, 228),
                  Color(255, 216, 210, 196), Color(255, 43, 43, 43),
                  Color(255, 107, 100, 89), Color(255, 181, 101, 29), 3.0f, 0.02f,
-                 false, false, false, false, L"Georgia", L"Georgia", true, 3, 3 };
+                 false, false, false, false, L"Georgia", L"Georgia", true, 3, 3, false };
     case ThemeId::Midnight:
     default:
         return { Color(240, 38, 40, 47), Color(248, 20, 21, 26), Color(32, 255, 255, 255),
                  Color(255, 246, 247, 250), Color(255, 160, 166, 181),
                  Color(255, 0x8B, 0x5C, 0xF6), 9.0f, 0.16f, false, false, false, false,
-                 L"Segoe UI Semibold", L"Segoe UI", false, 0, 0 };
+                 L"Segoe UI Semibold", L"Segoe UI", false, 0, 0, false };
     }
 }
 
@@ -406,47 +417,52 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
     const Color accentLight = Mix(accent, Color(255, 255, 255, 255), 0.24f);
     const Color accentDark = Mix(accent, Color(255, 0, 0, 0), 0.42f);
 
-    const float inset = 1.0f * scale;
-    const RectF card(inset * 0.5f, inset * 0.5f, width - inset, height - inset);
-    const float radius = palette.radius * scale;
-
-    if (palette.bevel)
+    if (!palette.useTaskbarBackground)
     {
-        DrawBevel(graphics, card, scale, false);
-    }
-    else
-    {
-        GraphicsPath cardPath;
-        AddRoundedRect(cardPath, card, radius);
 
-        LinearGradientBrush background(card, palette.cardTop, palette.cardBottom,
-                                       LinearGradientModeVertical);
-        graphics.FillPath(&background, &cardPath);
+        const float inset = 1.0f * scale;
+        const RectF card(inset * 0.5f, inset * 0.5f, width - inset, height - inset);
+        const float radius = palette.radius * scale;
 
-        if (palette.glossy)
+        if (palette.bevel)
         {
-            graphics.SetClip(&cardPath);
-            const RectF glossRect(card.X, card.Y, card.Width, card.Height * 0.55f);
-            LinearGradientBrush gloss(glossRect, Color(110, 255, 255, 255),
-                                      Color(0, 255, 255, 255), LinearGradientModeVertical);
-            graphics.FillRectangle(&gloss, glossRect);
-            graphics.ResetClip();
+            DrawBevel(graphics, card, scale, false);
         }
-
-        if (palette.glow)
+        else
         {
-            for (int i = 3; i >= 1; --i)
+            GraphicsPath cardPath;
+            AddRoundedRect(cardPath, card, radius);
+
+            LinearGradientBrush background(card, palette.cardTop, palette.cardBottom,
+                                        LinearGradientModeVertical);
+            graphics.FillPath(&background, &cardPath);
+
+            if (palette.glossy)
             {
-                const BYTE alpha = static_cast<BYTE>(35 + (3 - i) * 55);
-                Pen glow(WithAlpha(accent, alpha), static_cast<float>(i) * 1.8f * scale);
-                graphics.DrawPath(&glow, &cardPath);
+                graphics.SetClip(&cardPath);
+                const RectF glossRect(card.X, card.Y, card.Width, card.Height * 0.55f);
+                LinearGradientBrush gloss(glossRect, Color(110, 255, 255, 255),
+                                        Color(0, 255, 255, 255), LinearGradientModeVertical);
+                graphics.FillRectangle(&gloss, glossRect);
+                graphics.ResetClip();
+            }
+
+            if (palette.glow)
+            {
+                for (int i = 3; i >= 1; --i)
+                {
+                    const BYTE alpha = static_cast<BYTE>(35 + (3 - i) * 55);
+                    Pen glow(WithAlpha(accent, alpha), static_cast<float>(i) * 1.8f * scale);
+                    graphics.DrawPath(&glow, &cardPath);
+                }
+            }
+            else if (palette.border.GetA() > 0)
+            {
+                Pen border(palette.border, 1.0f * scale);
+                graphics.DrawPath(&border, &cardPath);
             }
         }
-        else if (palette.border.GetA() > 0)
-        {
-            Pen border(palette.border, 1.0f * scale);
-            graphics.DrawPath(&border, &cardPath);
-        }
+        
     }
 
     const float padX = std::round(6.0f * scale);

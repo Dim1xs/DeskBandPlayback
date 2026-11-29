@@ -74,6 +74,10 @@ const wchar_t* ThemeDisplayName(ThemeId theme)
         return L"Liquid Glass";
     case ThemeId::Uwp:
         return L"UWP";
+    case ThemeId::Black:
+        return L"Black";
+    case ThemeId::Taskbar:
+        return L"Taskbar";
     case ThemeId::Neon:
         return L"Neon";
     case ThemeId::Paper:

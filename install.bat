@@ -38,5 +38,4 @@ if /i "%RESTART%"=="y" (
     echo [OK] Explorer restarted.
 )
 
-pause
 exit /b 0

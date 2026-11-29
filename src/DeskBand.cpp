@@ -469,11 +469,14 @@ void CDeskBand::OnPaint(const HDC hdcIn)
         hdcPaint = hdc;
     }
 
-    HBRUSH background = CreateSolidBrush(RGB(30, 31, 36));
-    if (background)
+    if (m_settings.theme != ThemeId::Taskbar)
     {
-        FillRect(hdcPaint, &rc, background);
-        DeleteObject(background);
+        HBRUSH background = CreateSolidBrush(RGB(30, 31, 36));
+        if (background)
+        {
+            FillRect(hdcPaint, &rc, background);
+            DeleteObject(background);
+        }
     }
 
     if (hBufferedPaint)
@@ -521,25 +524,26 @@ void CDeskBand::OnPaint(const HDC hdcIn)
 
     if (hBufferedPaint)
     {
-        // The content is opaque by design. Forcing the alpha channel avoids
-        // transparent text/shapes when the shell composites the band.
-        RGBQUAD* bits = nullptr;
-        int rowPixels = 0;
-        if (SUCCEEDED(GetBufferedPaintBits(hBufferedPaint, &bits, &rowPixels)) && bits && rowPixels > 0)
+        if (m_settings.theme != ThemeId::Taskbar)
         {
-            const int rows = RECTHEIGHT(rc);
-            const int columns = RECTWIDTH(rc);
-            const int stride = (rowPixels >= columns) ? rowPixels : columns;
-            for (int y = 0; y < rows; ++y)
+            RGBQUAD* bits = nullptr;
+            int rowPixels = 0;
+            if (SUCCEEDED(GetBufferedPaintBits(hBufferedPaint, &bits, &rowPixels))
+                && bits && rowPixels > 0)
             {
-                RGBQUAD* row = bits + static_cast<size_t>(y) * static_cast<size_t>(stride);
-                for (int x = 0; x < columns; ++x)
+                const int rows = RECTHEIGHT(rc);
+                const int columns = RECTWIDTH(rc);
+                const int stride = (rowPixels >= columns) ? rowPixels : columns;
+                for (int y = 0; y < rows; ++y)
                 {
-                    row[x].rgbReserved = 255;
+                    RGBQUAD* row = bits + static_cast<size_t>(y) * static_cast<size_t>(stride);
+                    for (int x = 0; x < columns; ++x)
+                    {
+                        row[x].rgbReserved = 255;
+                    }
                 }
             }
         }
-
         EndBufferedPaint(hBufferedPaint, TRUE);
     }
 
@@ -992,6 +996,7 @@ void CDeskBand::ShowContextMenu(POINT screenPoint)
     }
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(themes), L"Theme");
 
+    /*
     static const int kWidths[] = { 220, 260, 300, 360, 420, 500 };
     HMENU widths = CreatePopupMenu();
     for (const int value : kWidths)
@@ -1001,6 +1006,7 @@ void CDeskBand::ShowContextMenu(POINT screenPoint)
         AppendMenuW(widths, flags, kWidthBase + static_cast<UINT>(value), label.c_str());
     }
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(widths), L"Width");
+    */
 
     HMENU fonts = CreatePopupMenu();
     AppendMenuW(fonts, MF_STRING, kTitleFont, L"Title font\u2026");
