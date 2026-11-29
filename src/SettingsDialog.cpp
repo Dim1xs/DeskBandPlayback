@@ -17,10 +17,8 @@ constexpr wchar_t kPreviewClass[] = L"DeskBandSettingsPreview";
 enum ControlId : int
 {
     ID_THEME = 100,
-    ID_WIDTH,
     ID_SUBTITLE,
     ID_SHOW_PROGRESS,
-    ID_UPPERCASE,
     ID_SCROLL_TEXT,
     ID_EMPTY_TEXT,
     ID_TITLE_FONT,
@@ -35,10 +33,8 @@ struct DialogState
     HWND      hwnd = nullptr;
     HWND      preview = nullptr;
     HWND      themeCombo = nullptr;
-    HWND      widthEdit = nullptr;
     HWND      subtitleCombo = nullptr;
     HWND      showProgressCheck = nullptr;
-    HWND      uppercaseCheck = nullptr;
     HWND      emptyEdit = nullptr;
     HWND      titleFontButton = nullptr;
     HWND      artistFontButton = nullptr;
@@ -161,11 +157,8 @@ void WriteControls(DialogState* state)
     SendMessageW(state->subtitleCombo, CB_SETCURSEL,
         static_cast<WPARAM>(state->draft.subtitle), 0);
 
-    SetWindowTextW(state->widthEdit, std::to_wstring(state->draft.width).c_str());
     SendMessageW(state->showProgressCheck, BM_SETCHECK,
         state->draft.showProgress ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(state->uppercaseCheck, BM_SETCHECK,
-        state->draft.uppercaseTitle ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(state->scrollCheck, BM_SETCHECK,
         state->draft.scrollLongText ? BST_CHECKED : BST_UNCHECKED, 0);
     SetWindowTextW(state->emptyEdit, state->draft.emptyText.c_str());
@@ -186,15 +179,8 @@ void ReadControls(DialogState* state)
         state->draft.subtitle = static_cast<SubtitleMode>(subtitle);
     }
 
-    wchar_t buffer[64]{};
-    GetWindowTextW(state->widthEdit, buffer, ARRAYSIZE(buffer));
-    state->draft.width = std::clamp(_wtoi(buffer), 180, 800);
-    SetWindowTextW(state->widthEdit, std::to_wstring(state->draft.width).c_str());
-
     state->draft.showProgress =
         SendMessageW(state->showProgressCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    state->draft.uppercaseTitle =
-        SendMessageW(state->uppercaseCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
     state->draft.scrollLongText =
         SendMessageW(state->scrollCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
 
@@ -231,68 +217,58 @@ void CreateControls(DialogState* state)
         parent, nullptr, state->instance, state);
 
     CreateControl(parent, state->instance, L"BUTTON", L"Appearance", BS_GROUPBOX, S(16), S(84),
-                  S(438), S(170), 0, font);
+                  S(438), S(136), 0, font);
     CreateControl(parent, state->instance, L"STATIC", L"Theme:", SS_LEFT, S(28), S(110), S(64),
                   S(20), 0, font);
     state->themeCombo = CreateControl(
         parent, state->instance, L"COMBOBOX", L"",
         CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, S(100), S(106), S(210), S(200), ID_THEME,
         font);
-    CreateControl(parent, state->instance, L"STATIC", L"Width:", SS_LEFT, S(28), S(144), S(64),
-                  S(20), 0, font);
-    state->widthEdit = CreateControl(
-        parent, state->instance, L"EDIT", L"", ES_NUMBER | ES_AUTOHSCROLL | WS_TABSTOP, S(100),
-        S(140), S(70), S(24), ID_WIDTH, font);
-    CreateControl(parent, state->instance, L"STATIC", L"px (applies after toolbar reload)",
-                  SS_LEFT, S(180), S(144), S(260), S(20), 0, font);
 
-    CreateControl(parent, state->instance, L"STATIC", L"Subtitle:", SS_LEFT, S(28), S(178),
+    CreateControl(parent, state->instance, L"STATIC", L"Subtitle:", SS_LEFT, S(28), S(144),
                   S(64), S(20), 0, font);
     state->subtitleCombo = CreateControl(
         parent, state->instance, L"COMBOBOX", L"",
-        CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, S(100), S(174), S(210), S(200),
+        CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, S(100), S(140), S(210), S(200),
         ID_SUBTITLE, font);
 
     state->showProgressCheck = CreateControl(
         parent, state->instance, L"BUTTON", L"Show progress", BS_AUTOCHECKBOX | WS_TABSTOP,
-        S(28), S(208), S(120), S(22), ID_SHOW_PROGRESS, font);
-    state->uppercaseCheck = CreateControl(
-        parent, state->instance, L"BUTTON", L"Uppercase title", BS_AUTOCHECKBOX | WS_TABSTOP,
-        S(152), S(208), S(120), S(22), ID_UPPERCASE, font);
+        S(28), S(174), S(120), S(22), ID_SHOW_PROGRESS, font);
     state->scrollCheck = CreateControl(
         parent, state->instance, L"BUTTON", L"Scroll long text", BS_AUTOCHECKBOX | WS_TABSTOP,
-        S(276), S(208), S(170), S(22), ID_SCROLL_TEXT, font);
+        S(152), S(174), S(120), S(22), ID_SCROLL_TEXT, font);
 
-    CreateControl(parent, state->instance, L"BUTTON", L"Text", BS_GROUPBOX, S(16), S(264),
+    CreateControl(parent, state->instance, L"BUTTON", L"Text", BS_GROUPBOX, S(16), S(230),
                   S(438), S(180), 0, font);
-    CreateControl(parent, state->instance, L"STATIC", L"Title font:", SS_LEFT, S(28), S(292),
+    CreateControl(parent, state->instance, L"STATIC", L"Title font:", SS_LEFT, S(28), S(258),
                   S(70), S(20), 0, font);
     state->titleFontButton = CreateControl(
-        parent, state->instance, L"BUTTON", L"", BS_PUSHBUTTON | WS_TABSTOP, S(100), S(288),
+        parent, state->instance, L"BUTTON", L"", BS_PUSHBUTTON | WS_TABSTOP, S(100), S(254),
         S(330), S(28), ID_TITLE_FONT, font);
-    CreateControl(parent, state->instance, L"STATIC", L"Artist font:", SS_LEFT, S(28), S(328),
+    CreateControl(parent, state->instance, L"STATIC", L"Artist font:", SS_LEFT, S(28), S(294),
                   S(70), S(20), 0, font);
     state->artistFontButton = CreateControl(
-        parent, state->instance, L"BUTTON", L"", BS_PUSHBUTTON | WS_TABSTOP, S(100), S(324),
+        parent, state->instance, L"BUTTON", L"", BS_PUSHBUTTON | WS_TABSTOP, S(100), S(290),
         S(330), S(28), ID_ARTIST_FONT, font);
 
-    CreateControl(parent, state->instance, L"STATIC", L"Empty text:", SS_LEFT, S(28), S(364),
+    CreateControl(parent, state->instance, L"STATIC", L"Empty text:", SS_LEFT, S(28), S(330),
                   S(70), S(20), 0, font);
     state->emptyEdit = CreateControl(
-        parent, state->instance, L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, S(100), S(360),
+        parent, state->instance, L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, S(100), S(326),
         S(330), S(24), ID_EMPTY_TEXT, font);
     CreateControl(parent, state->instance, L"STATIC",
                   L"Font buttons open the system picker: family, size, style and colour.",
                   SS_LEFT, S(28), S(396), S(410), S(36), 0, font);
 
     CreateControl(parent, state->instance, L"BUTTON", L"Defaults", BS_PUSHBUTTON | WS_TABSTOP,
-                  S(16), S(458), S(110), S(30), ID_DEFAULTS, font);
+                  S(16), S(424), S(110), S(30), ID_DEFAULTS, font);
     CreateControl(parent, state->instance, L"BUTTON", L"Apply", BS_PUSHBUTTON | WS_TABSTOP,
-                  S(210), S(458), S(80), S(30), ID_APPLY, font);
+                  S(210), S(424), S(80), S(30), ID_APPLY, font);
     CreateControl(parent, state->instance, L"BUTTON", L"Cancel", BS_PUSHBUTTON | WS_TABSTOP,
-                  S(300), S(458), S(80), S(30), IDCANCEL, font);
+                  S(300), S(424), S(80), S(30), IDCANCEL, font);
     CreateControl(parent, state->instance, L"BUTTON", L"OK",
-                  BS_DEFPUSHBUTTON | WS_TABSTOP, S(390), S(458), S(64), S(30), IDOK, font);
+                  BS_DEFPUSHBUTTON | WS_TABSTOP, S(390), S(424), S(64), S(30), IDOK, font);
 }
 
 std::wstring PreviewSubtitle(const BandSettings& settings)
@@ -437,12 +413,6 @@ LRESULT CALLBACK DialogProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             InvalidateRect(state->preview, nullptr, TRUE);
             break;
 
-        case ID_UPPERCASE:
-            state->draft.uppercaseTitle =
-                SendMessageW(state->uppercaseCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
-            InvalidateRect(state->preview, nullptr, TRUE);
-            break;
-
         case ID_SCROLL_TEXT:
             state->draft.scrollLongText =
                 SendMessageW(state->scrollCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
@@ -558,19 +528,48 @@ bool ShowSettingsDialog(HWND owner, HINSTANCE instance, const BandSettings& init
     bool accepted = false;
     state->accepted = &accepted;
 
-    RECT rc{ 0, 0, state->S(470), state->S(506) };
+    RECT rc{ 0, 0, state->S(470), state->S(472) };
     AdjustWindowRectEx(&rc, WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_TOOLWINDOW);
     const int width = rc.right - rc.left;
     const int height = rc.bottom - rc.top;
 
-    int x = 0;
-    int y = 0;
-    if (owner)
+    RECT work{};
+    const HMONITOR monitor = MonitorFromWindow(owner ? owner : GetDesktopWindow(),
+        MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO info{ sizeof(info) };
+    if (GetMonitorInfoW(monitor, &info))
     {
-        RECT ownerRect{};
-        GetWindowRect(owner, &ownerRect);
-        x = ownerRect.left + (ownerRect.right - ownerRect.left - width) / 2;
-        y = ownerRect.top + (ownerRect.bottom - ownerRect.top - height) / 2;
+        work = info.rcWork;
+    }
+    else
+    {
+        SetRect(&work, 0, 0, GetSystemMetrics(SM_CXSCREEN),
+            GetSystemMetrics(SM_CYSCREEN));
+    }
+
+    const int workLeft   = static_cast<int>(work.left);
+    const int workTop    = static_cast<int>(work.top);
+    const int workRight  = static_cast<int>(work.right);
+    const int workBottom = static_cast<int>(work.bottom);
+
+    int x = workLeft + ((workRight - workLeft) - width) / 2;
+    int y = workTop + ((workBottom - workTop) - height) / 2;
+
+    if (width < workRight - workLeft)
+    {
+        x = std::clamp(x, workLeft, workRight - width);
+    }
+    else
+    {
+        x = workLeft;
+    }
+    if (height < workBottom - workTop)
+    {
+        y = std::clamp(y, workTop, workBottom - height);
+    }
+    else
+    {
+        y = workTop;
     }
 
     HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, kDialogClass, L"DeskBand Settings",

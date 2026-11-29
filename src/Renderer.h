@@ -15,6 +15,7 @@
 namespace Gdiplus
 {
 class Bitmap;
+class Graphics;
 }
 
 enum class BandControl
@@ -63,3 +64,8 @@ struct BandLayout
 BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& view);
 
 COLORREF ExtractAccent(const Gdiplus::Bitmap& art);
+
+bool ThemeHasTransparentBackground(ThemeId theme);
+
+void DrawFlyoutView(Gdiplus::Graphics& graphics, const RECT& rc, UINT dpi,
+    const TrackView& view);

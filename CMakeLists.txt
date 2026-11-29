@@ -15,6 +15,7 @@ set(SOURCES
     src/Renderer.cpp
     src/Settings.cpp
     src/SettingsDialog.cpp
+    src/Flyout.cpp
 )
 
 set(HEADERS
@@ -125,6 +126,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     ole32
     comdlg32
     windowsapp
+    shell32
 )
 
 set_target_properties(${PROJECT_NAME} PROPERTIES

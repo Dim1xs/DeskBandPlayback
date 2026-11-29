@@ -38,10 +38,8 @@ struct FontSettings
 struct BandSettings
 {
     ThemeId      theme = ThemeId::Midnight;
-    int          width = 300;
     SubtitleMode subtitle = SubtitleMode::Artist;
     bool         showProgress = true;
-    bool         uppercaseTitle = false;
     bool         scrollLongText = false;
     std::wstring emptyText = L"Nothing playing";
 

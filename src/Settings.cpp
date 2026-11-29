@@ -130,11 +130,9 @@ void BandSettings::Load()
     }
 
     theme = static_cast<ThemeId>(ClampTheme(static_cast<int>(ReadDword(key, L"Theme", 0))));
-    width = std::clamp(static_cast<int>(ReadDword(key, L"Width", 300)), 180, 800);
     subtitle = static_cast<SubtitleMode>(
         ClampSubtitle(static_cast<int>(ReadDword(key, L"Subtitle", 0))));
     showProgress = ReadDword(key, L"ShowProgress", 1) != 0;
-    uppercaseTitle = ReadDword(key, L"UppercaseTitle", 0) != 0;
     scrollLongText = ReadDword(key, L"ScrollLongText", 0) != 0;
     emptyText = ReadString(key, L"EmptyText", L"Nothing playing");
     if (emptyText.empty())
@@ -167,10 +165,8 @@ void BandSettings::Save() const
     }
 
     WriteDword(key, L"Theme", static_cast<DWORD>(theme));
-    WriteDword(key, L"Width", static_cast<DWORD>(width));
     WriteDword(key, L"Subtitle", static_cast<DWORD>(subtitle));
     WriteDword(key, L"ShowProgress", showProgress ? 1u : 0u);
-    WriteDword(key, L"UppercaseTitle", uppercaseTitle ? 1u : 0u);
     WriteDword(key, L"ScrollLongText", scrollLongText ? 1u : 0u);
     WriteString(key, L"EmptyText", emptyText);
 

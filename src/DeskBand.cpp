@@ -5,17 +5,18 @@
 #include <shlwapi.h>
 
 #include <algorithm>
-#include <cwctype>
 
 #include "DeskBand.h"
 #include "Renderer.h"
 #include "SettingsDialog.h"
+#include "Flyout.h"
 
 #define RECTWIDTH(x)   ((x).right - (x).left)
 #define RECTHEIGHT(x)  ((x).bottom - (x).top)
 
 extern long         g_cDllRef;
 extern HINSTANCE    g_hInst;
+constexpr int kMinBandWidth = 180;
 
 extern CLSID CLSID_DeskBandPlayback;
 
@@ -162,6 +163,11 @@ STDMETHODIMP CDeskBand::ShowDW(BOOL fShow)
 
 STDMETHODIMP CDeskBand::CloseDW(DWORD)
 {
+    if (m_flyout)
+    {
+        m_flyout->Destroy();
+    }
+    
     if (m_hwnd)
     {
         ShowWindow(m_hwnd, SW_HIDE);
@@ -204,23 +210,30 @@ STDMETHODIMP CDeskBand::GetBandInfo(DWORD dwBandID, DWORD, DESKBANDINFO *pdbi)
 
         if (pdbi->dwMask & DBIM_MINSIZE)
         {
-            pdbi->ptMinSize.x = scaled(std::min(180, m_settings.width));
+            pdbi->ptMinSize.x = scaled(kMinBandWidth);   // минимум под контролем
             pdbi->ptMinSize.y = scaled(32);
         }
-
         if (pdbi->dwMask & DBIM_MAXSIZE)
         {
             pdbi->ptMaxSize.y = -1;
         }
-
         if (pdbi->dwMask & DBIM_INTEGRAL)
         {
             pdbi->ptIntegral.y = 1;
         }
-
         if (pdbi->dwMask & DBIM_ACTUAL)
         {
-            pdbi->ptActual.x = scaled(m_settings.width);
+            int actualWidth = scaled(300);
+            if (m_hwnd)
+            {
+                RECT client{};
+                GetClientRect(m_hwnd, &client);
+                if (RECTWIDTH(client) > 0)
+                {
+                    actualWidth = RECTWIDTH(client);
+                }
+            }
+            pdbi->ptActual.x = actualWidth;
             pdbi->ptActual.y = scaled(32);
         }
 
@@ -470,7 +483,10 @@ void CDeskBand::OnPaint(const HDC hdcIn)
         hdcPaint = hdc;
     }
 
-    if (m_settings.theme != ThemeId::Taskbar)
+    const bool transparentBackground =
+        ThemeHasTransparentBackground(m_settings.theme) && m_fCompositionEnabled;
+
+    if (!transparentBackground)
     {
         HBRUSH background = CreateSolidBrush(RGB(30, 31, 36));
         if (background)
@@ -528,7 +544,7 @@ void CDeskBand::OnPaint(const HDC hdcIn)
         }
     }
 
-    TrackView view;
+    TrackView view = BuildTrackView();
     view.hasSession   = m_hasSession;
     view.isPlaying    = m_isPlaying;
     view.seeking      = m_seeking;
@@ -536,13 +552,6 @@ void CDeskBand::OnPaint(const HDC hdcIn)
     view.title        = m_title;
     view.background    = sampledBackground;
     view.hasBackground = haveSampledBackground;
-    if (m_hasSession && m_settings.uppercaseTitle)
-    {
-        for (wchar_t& ch : view.title)
-        {
-            ch = static_cast<wchar_t>(std::towupper(ch));
-        }
-    }
     view.subtitle     = BuildSubtitle();
     view.emptyText    = m_settings.emptyText;
     view.positionMs   = m_positionMs;
@@ -584,7 +593,7 @@ void CDeskBand::OnPaint(const HDC hdcIn)
 
     if (hBufferedPaint)
     {
-        if (m_settings.theme != ThemeId::Taskbar)
+        if (!transparentBackground)
         {
             RGBQUAD* bits = nullptr;
             int rowPixels = 0;
@@ -655,6 +664,11 @@ void CDeskBand::OnPlaybackUpdated()
     if (m_hwnd)
     {
         InvalidateRect(m_hwnd, nullptr, FALSE);
+    }
+
+    if (m_flyout && m_flyout->IsVisible())
+    {
+        m_flyout->RefreshContent(BuildTrackView());
     }
 }
 
@@ -750,6 +764,11 @@ LRESULT CALLBACK CDeskBand::WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             pDeskBand->m_scrollTimer = 0;
         }
         pDeskBand->m_media.Stop();
+
+        if (pDeskBand->m_flyout)
+        {
+            pDeskBand->m_flyout->Destroy();
+        }
         return 0;
 
     case WM_SETFOCUS:
@@ -832,7 +851,9 @@ LRESULT CALLBACK CDeskBand::WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM 
             case BandControl::Next:
                 pDeskBand->m_media.NextTrack();
                 break;
+            case BandControl::None:
             default:
+                pDeskBand->ToggleFlyout();
                 break;
             }
         }
@@ -1008,18 +1029,12 @@ void CDeskBand::ApplySettings()
         dpi = 96;
     }
 
-    const int width = MulDiv(m_settings.width, static_cast<int>(dpi), 96);
-    const int height = rc.bottom - rc.top;
-    if (width > 0 && height > 0)
-    {
-        // The rebar may ignore this and keep its own band width; in that case
-        // the preferred width from GetBandInfo applies the next time the band
-        // is added to the toolbar.
-        SetWindowPos(m_hwnd, nullptr, 0, 0, width, height,
-                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-    }
-
     InvalidateRect(m_hwnd, nullptr, TRUE);
+
+    if (m_flyout && m_flyout->IsVisible())
+    {
+        m_flyout->RefreshContent(BuildTrackView());
+    }
 }
 
 void CDeskBand::PickTitleFont()
@@ -1053,7 +1068,6 @@ void CDeskBand::ShowContextMenu(POINT screenPoint)
         kTitleFont = 200,
         kArtistFont = 201,
         kReset = 300,
-        kWidthBase = 1000,
     };
 
     HMENU menu = CreatePopupMenu();
@@ -1137,11 +1151,42 @@ void CDeskBand::ShowContextMenu(POINT screenPoint)
         m_settings.Save();
         ApplySettings();
     }
-    else if (command >= kWidthBase && command < kWidthBase + 1000)
-    {
-        m_settings.width = static_cast<int>(command - kWidthBase);
-        m_settings.Save();
-        ApplySettings();
-    }
 }
 
+TrackView CDeskBand::BuildTrackView() const
+{
+    TrackView view;
+    view.hasSession   = m_hasSession;
+    view.isPlaying    = m_isPlaying;
+    view.seeking      = m_seeking;
+    view.seekFraction = m_seekFraction;
+    view.title        = m_title;
+    view.subtitle   = BuildSubtitle();
+    view.emptyText  = m_settings.emptyText;
+    view.positionMs = m_positionMs;
+    view.durationMs = m_durationMs;
+    view.art        = m_art.get();
+    view.accent     = m_accent;
+    view.hover      = m_hover;
+    view.settings   = &m_settings;
+    return view;
+}
+
+void CDeskBand::ToggleFlyout()
+{
+    if (!m_flyout)
+    {
+        m_flyout = std::make_unique<CFlyout>();
+    }
+    if (m_flyout->IsVisible())
+    {
+        m_flyout->Hide();
+        return;
+    }
+    UINT dpi = GetDpiForWindow(m_hwnd);
+    if (dpi == 0)
+    {
+        dpi = 96;
+    }
+    m_flyout->Show(m_hwnd, g_hInst, BuildTrackView(), dpi);
+}

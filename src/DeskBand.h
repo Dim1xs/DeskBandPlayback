@@ -9,6 +9,7 @@
 
 #include "MediaSession.h"
 #include "Renderer.h"
+#include "Flyout.h"
 
 namespace Gdiplus
 {
@@ -86,6 +87,9 @@ protected:
     void PickTitleFont();
     void PickArtistFont();
     std::wstring BuildSubtitle() const;
+    TrackView BuildTrackView() const;
+    void ToggleFlyout();
+    std::unique_ptr<CFlyout> m_flyout;
 
 private:
     LONG                m_cRef;                 // ref count of deskband

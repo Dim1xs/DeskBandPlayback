@@ -299,6 +299,17 @@ ResolvedFont ResolveFont(const FontSettings& settings, const wchar_t* defaultFam
 }
 } // namespace
 
+bool ThemeHasTransparentBackground(ThemeId theme)
+{
+    const Palette palette = PaletteFor(theme);
+    if (palette.useTaskbarBackground)
+    {
+        return true;
+    }
+    
+    return !palette.bevel && palette.radius > 0.0f;
+}
+
 COLORREF ExtractAccent(const Bitmap& art)
 {
     Bitmap thumb(24, 24, PixelFormat32bppARGB);
@@ -972,4 +983,137 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
                    UnitPixel);
 
     return layout;
+}
+
+void DrawFlyoutView(Graphics& graphics, const RECT& rc, UINT dpi, const TrackView& view)
+{
+    const float scale = (dpi == 0) ? 1.0f : static_cast<float>(dpi) / 96.0f;
+    const float width = static_cast<float>(rc.right - rc.left);
+    const float height = static_cast<float>(rc.bottom - rc.top);
+    graphics.SetSmoothingMode(SmoothingModeAntiAlias);
+    graphics.SetPixelOffsetMode(PixelOffsetModeHighQuality);
+    graphics.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+    graphics.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
+    graphics.SetCompositingMode(CompositingModeSourceOver);
+    graphics.Clear(Color(0, 0, 0, 0));
+
+    const BandSettings fallbackSettings;
+    const BandSettings& settings = view.settings ? *view.settings : fallbackSettings;
+    Palette palette = PaletteFor(settings.theme);
+    if (palette.useTaskbarBackground)
+    {
+        palette = PaletteFor(ThemeId::Midnight);
+    }
+    const Color accent = ResolveAccent(settings.theme, view.accent);
+
+    const float margin = 10.0f * scale;
+    const RectF card(margin, margin, width - margin * 2.0f, height - margin * 2.0f);
+    GraphicsPath cardPath;
+    AddRoundedRect(cardPath, card, 12.0f * scale);
+
+    for (int i = 3; i >= 1; --i)
+    {
+        Pen shadow(Color(static_cast<BYTE>(26 + (3 - i) * 26), 0, 0, 0),
+            static_cast<float>(i) * 2.0f * scale);
+        graphics.DrawPath(&shadow, &cardPath);
+    }
+
+    LinearGradientBrush background(card, palette.cardTop, palette.cardBottom,
+        LinearGradientModeVertical);
+    graphics.FillPath(&background, &cardPath);
+    if (palette.border.GetA() > 0)
+    {
+        Pen border(palette.border, 1.0f * scale);
+        graphics.DrawPath(&border, &cardPath);
+    }
+
+    const float pad = 14.0f * scale;
+    const float artSize = card.Height - pad * 2.0f;
+    const RectF artRect(card.X + pad, card.Y + pad, artSize, artSize);
+    GraphicsPath artPath;
+    AddRoundedRect(artPath, artRect, artSize * 0.16f);
+    if (view.art && view.art->GetLastStatus() == Ok)
+    {
+        graphics.SetClip(&artPath);
+        graphics.DrawImage(view.art, artRect);
+        graphics.ResetClip();
+    }
+    else
+    {
+        const Color accentLight = Mix(accent, Color(255, 255, 255, 255), 0.24f);
+        const Color accentDark = Mix(accent, Color(0, 0, 0), 0.42f);
+        LinearGradientBrush placeholder(artRect, accentLight, accentDark, 60.0f);
+        graphics.FillPath(&placeholder, &artPath);
+        FontFamily symbolFamily(L"Segoe UI Symbol");
+        FontFamily uiFamily(L"Segoe UI");
+        const FontFamily* family = symbolFamily.IsAvailable() ? &symbolFamily : &uiFamily;
+        Font noteFont(family, artSize * 0.45f, FontStyleRegular, UnitPixel);
+        StringFormat centered;
+        centered.SetAlignment(StringAlignmentCenter);
+        centered.SetLineAlignment(StringAlignmentCenter);
+        SolidBrush noteBrush(Color(225, 255, 255, 255));
+        graphics.DrawString(L"\u266A", -1, &noteFont, artRect, &centered, &noteBrush);
+    }
+    Pen artBorder(Color(44, 255, 255, 255), 1.0f * scale);
+    graphics.DrawPath(&artBorder, &artPath);
+
+    const float textLeft = artRect.X + artRect.Width + 12.0f * scale;
+    const float textRight = card.X + card.Width - pad;
+    ResolvedFont titleSpec = ResolveFont(settings.titleFont, palette.titleFamily,
+        palette.titleBold, 16.0f * scale, palette.title, scale);
+    ResolvedFont subtitleSpec = ResolveFont(settings.artistFont, palette.subtitleFamily,
+        false, 12.0f * scale, palette.subtitle, scale);
+    FontFamily titleFamily(titleSpec.family);
+    FontFamily subtitleFamily(subtitleSpec.family);
+    FontFamily uiFamily(L"Segoe UI");
+    const INT titleStyle = (titleSpec.bold ? FontStyleBold : FontStyleRegular) |
+        (titleSpec.italic ? FontStyleItalic : FontStyleRegular);
+    const INT subtitleStyle = (subtitleSpec.bold ? FontStyleBold : FontStyleRegular) |
+        (subtitleSpec.italic ? FontStyleItalic : FontStyleRegular);
+    Font titleFont(titleFamily.IsAvailable() ? &titleFamily : &uiFamily, titleSpec.size,
+        titleStyle, UnitPixel);
+    Font subtitleFont(subtitleFamily.IsAvailable() ? &subtitleFamily : &uiFamily,
+        subtitleSpec.size, subtitleStyle, UnitPixel);
+    StringFormat format;
+    format.SetTrimming(StringTrimmingEllipsisCharacter);
+    format.SetFormatFlags(StringFormatFlagsNoWrap);
+    format.SetLineAlignment(StringAlignmentCenter);
+    format.SetAlignment(StringAlignmentNear);
+
+    const std::wstring title = view.hasSession ? view.title : view.emptyText;
+    const bool twoLines = !view.subtitle.empty();
+    const bool hasProgress = view.hasSession && view.durationMs > 0 && settings.showProgress;
+    const float block = titleSpec.size + (twoLines ? subtitleSpec.size : 0.0f);
+    const float textTop = card.Y + (card.Height - block) * 0.5f -
+        (hasProgress ? 3.0f * scale : 0.0f);
+    const RectF titleRect(textLeft, textTop, textRight - textLeft,
+        titleSpec.size + 1.0f * scale);
+    SolidBrush titleBrush(view.hasSession ? titleSpec.color : subtitleSpec.color);
+    graphics.DrawString(title.c_str(), -1, &titleFont, titleRect, &format, &titleBrush);
+    if (twoLines)
+    {
+        const RectF subtitleRect(textLeft, textTop + titleSpec.size,
+            textRight - textLeft, subtitleSpec.size + 1.0f * scale);
+        SolidBrush subtitleBrush(subtitleSpec.color);
+        graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, subtitleRect,
+            &format, &subtitleBrush);
+    }
+
+    if (hasProgress)
+    {
+        const float fraction = std::clamp(static_cast<float>(
+            static_cast<double>(view.positionMs) / static_cast<double>(view.durationMs)),
+            0.0f, 1.0f);
+        const float y = card.Y + card.Height - pad * 0.9f;
+        Pen track(Color(50, 255, 255, 255), 2.0f * scale);
+        track.SetLineCap(LineCapRound, LineCapRound, DashCapRound);
+        graphics.DrawLine(&track, textLeft, y, textRight, y);
+        if (fraction > 0.0f)
+        {
+            Pen progress(accent, 2.0f * scale);
+            progress.SetLineCap(LineCapRound, LineCapRound, DashCapRound);
+            graphics.DrawLine(&progress, textLeft, y,
+                textLeft + (textRight - textLeft) * fraction, y);
+        }
+    }
 }
