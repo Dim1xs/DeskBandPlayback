@@ -38,7 +38,7 @@ struct DialogState
     HWND      emptyEdit = nullptr;
     HWND      titleFontButton = nullptr;
     HWND      artistFontButton = nullptr;
-    HWND      scrollCheck = nullptr;
+    HWND      scrollCombo = nullptr;
     UINT      dpi = 96;
     BandSettings draft;
     std::function<void(const BandSettings&)> onApply;
@@ -152,6 +152,17 @@ void WriteControls(DialogState* state)
         }
     }
 
+    if (SendMessageW(state->scrollCombo, CB_GETCOUNT, 0, 0) == 0)
+    {
+        for (int i = 0; i < ScrollCount(); ++i)
+        {
+            SendMessageW(state->scrollCombo, CB_ADDSTRING, 0,
+                reinterpret_cast<LPARAM>(ScrollDisplayName(static_cast<ScrollMode>(i))));
+        }
+    }
+    SendMessageW(state->scrollCombo, CB_SETCURSEL,
+        static_cast<WPARAM>(state->draft.scrollMode), 0);
+
     SendMessageW(state->themeCombo, CB_SETCURSEL,
         static_cast<WPARAM>(state->draft.theme), 0);
     SendMessageW(state->subtitleCombo, CB_SETCURSEL,
@@ -159,8 +170,6 @@ void WriteControls(DialogState* state)
 
     SendMessageW(state->showProgressCheck, BM_SETCHECK,
         state->draft.showProgress ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(state->scrollCheck, BM_SETCHECK,
-        state->draft.scrollLongText ? BST_CHECKED : BST_UNCHECKED, 0);
     SetWindowTextW(state->emptyEdit, state->draft.emptyText.c_str());
     UpdateFontButtons(state);
 }
@@ -179,10 +188,14 @@ void ReadControls(DialogState* state)
         state->draft.subtitle = static_cast<SubtitleMode>(subtitle);
     }
 
+    const int scroll = static_cast<int>(SendMessageW(state->scrollCombo, CB_GETCURSEL, 0, 0));
+    if (scroll >= 0 && scroll < ScrollCount())
+    {
+        state->draft.scrollMode = static_cast<ScrollMode>(scroll);
+    }
+
     state->draft.showProgress =
         SendMessageW(state->showProgressCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    state->draft.scrollLongText =
-        SendMessageW(state->scrollCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
 
     wchar_t empty[256]{};
     GetWindowTextW(state->emptyEdit, empty, ARRAYSIZE(empty));
@@ -235,9 +248,13 @@ void CreateControls(DialogState* state)
     state->showProgressCheck = CreateControl(
         parent, state->instance, L"BUTTON", L"Show progress", BS_AUTOCHECKBOX | WS_TABSTOP,
         S(28), S(174), S(120), S(22), ID_SHOW_PROGRESS, font);
-    state->scrollCheck = CreateControl(
-        parent, state->instance, L"BUTTON", L"Scroll long text", BS_AUTOCHECKBOX | WS_TABSTOP,
-        S(152), S(174), S(120), S(22), ID_SCROLL_TEXT, font);
+
+    CreateControl(parent, state->instance, L"STATIC", L"Scroll:", SS_LEFT, S(180), S(178),
+        S(44), S(20), 0, font);
+    state->scrollCombo = CreateControl(
+        parent, state->instance, L"COMBOBOX", L"",
+        CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, S(228), S(174), S(150), S(200),
+        ID_SCROLL_TEXT, font);
 
     CreateControl(parent, state->instance, L"BUTTON", L"Text", BS_GROUPBOX, S(16), S(230),
                   S(438), S(180), 0, font);
@@ -414,9 +431,16 @@ LRESULT CALLBACK DialogProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             break;
 
         case ID_SCROLL_TEXT:
-            state->draft.scrollLongText =
-                SendMessageW(state->scrollCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
-            InvalidateRect(state->preview, nullptr, TRUE);
+            if (notification == CBN_SELCHANGE)
+            {
+                const int scroll =
+                    static_cast<int>(SendMessageW(state->scrollCombo, CB_GETCURSEL, 0, 0));
+                if (scroll >= 0 && scroll < ScrollCount())
+                {
+                    state->draft.scrollMode = static_cast<ScrollMode>(scroll);
+                }
+                InvalidateRect(state->preview, nullptr, TRUE);
+            }
             break;
 
         case ID_TITLE_FONT:

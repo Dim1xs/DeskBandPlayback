@@ -470,11 +470,12 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
 
     const auto marqueeOffset = [&](float overflow) -> float
     {
-        if (!view.scrollText || overflow <= 0.5f)
+        if (view.scrollMode == ScrollMode::Off || overflow <= 0.5f)
         {
             return 0.0f;
         }
-        constexpr ULONGLONG kLeadPauseMs = 900;
+
+        constexpr ULONGLONG kLeadPauseMs = 1200;
         constexpr ULONGLONG kEndPauseMs = 1200;
         const float speed = 36.0f * scale; // px per sec
         if (view.scrollElapsedMs <= kLeadPauseMs)
@@ -487,6 +488,19 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
         const double t = static_cast<double>(active % static_cast<ULONGLONG>(cycleMs));
         const float progress = static_cast<float>(std::min(t / scrollMs, 1.0));
         return overflow * progress;
+    };
+
+    const auto infiniteOffset = [&](float cycle) -> float
+    {
+        constexpr ULONGLONG kLeadPauseMs = 900;
+        if (view.scrollElapsedMs <= kLeadPauseMs)
+        {
+            return 0.0f;
+        }
+        const float speed = 36.0f * scale;
+        const double activeMs = static_cast<double>(view.scrollElapsedMs - kLeadPauseMs);
+        const double travelled = activeMs / 1000.0 * static_cast<double>(speed);
+        return static_cast<float>(std::fmod(travelled, static_cast<double>(cycle)));
     };
 
     if (!palette.useTaskbarBackground)
@@ -697,7 +711,21 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
             &measureFormat, &titleBounds);
         const float titleOverflow = std::max(0.0f, titleBounds.Width - titleRect.Width);
 
-        const float titleOffset = marqueeOffset(titleOverflow);
+        const float scrollGap = 48.0f * scale;
+        const bool infinite = view.scrollMode == ScrollMode::Infinite;
+
+        float titleOffset = 0.0f;
+        float titleCycle = 0.0f;
+        if (view.scrollMode == ScrollMode::Marquee)
+        {
+            titleOffset = marqueeOffset(titleOverflow);
+        }
+        else if (infinite && titleOverflow > 0.5f)
+        {
+            titleCycle = titleBounds.Width + scrollGap;
+            titleOffset = infiniteOffset(titleCycle);
+        }
+        const bool titleWrap = infinite && titleOffset > 0.0f;
         const float titleDrawWidth = titleOffset > 0.0f
             ? titleBounds.Width + 2.0f * scale
             : titleRect.Width;
@@ -707,19 +735,26 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
         }
 
         const auto titleShadow = shadowFor(titleColor);
-        if (titleShadow.on)
+        const auto drawTitleAt = [&](float x)
         {
-            SolidBrush shadow(titleShadow.color);
-            const RectF shadowRect(titleRect.X - titleOffset + 1.0f * scale,
-                titleRect.Y + 1.0f * scale, titleDrawWidth, titleRect.Height);
-            graphics.DrawString(title.c_str(), -1, &titleFont, shadowRect, &textFormat,
-                &shadow);
+            if (titleShadow.on)
+            {
+                SolidBrush shadow(titleShadow.color);
+                const RectF shadowRect(x + 1.0f * scale, titleRect.Y + 1.0f * scale,
+                    titleDrawWidth, titleRect.Height);
+                graphics.DrawString(title.c_str(), -1, &titleFont, shadowRect, &textFormat,
+                    &shadow);
+            }
+            SolidBrush titleBrush(titleColor);
+            const RectF drawRect(x, titleRect.Y, titleDrawWidth, titleRect.Height);
+            graphics.DrawString(title.c_str(), -1, &titleFont, drawRect, &textFormat,
+                &titleBrush);
+        };
+        drawTitleAt(titleRect.X - titleOffset);
+        if (titleWrap)
+        {
+            drawTitleAt(titleRect.X - titleOffset + titleCycle);
         }
-        SolidBrush titleBrush(titleColor);
-        const RectF titleDrawRect(titleRect.X - titleOffset, titleRect.Y, titleDrawWidth,
-            titleRect.Height);
-        graphics.DrawString(title.c_str(), -1, &titleFont, titleDrawRect, &textFormat,
-            &titleBrush);
         if (titleOffset > 0.0f)
         {
             graphics.ResetClip();
@@ -736,7 +771,18 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
             const float subtitleOverflow =
                 std::max(0.0f, subtitleBounds.Width - subtitleRect.Width);
 
-            const float subtitleOffset = marqueeOffset(subtitleOverflow);
+            float subtitleOffset = 0.0f;
+            float subtitleCycle = 0.0f;
+            if (view.scrollMode == ScrollMode::Marquee)
+            {
+                subtitleOffset = marqueeOffset(subtitleOverflow);
+            }
+            else if (infinite && subtitleOverflow > 0.5f)
+            {
+                subtitleCycle = subtitleBounds.Width + scrollGap;
+                subtitleOffset = infiniteOffset(subtitleCycle);
+            }
+            const bool subtitleWrap = infinite && subtitleOffset > 0.0f;
             const float subtitleDrawWidth = subtitleOffset > 0.0f
                 ? subtitleBounds.Width + 2.0f * scale
                 : subtitleRect.Width;
@@ -746,30 +792,39 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
             }
 
             const auto subShadow = shadowFor(subtitleFontSpec.color);
-            if (subShadow.on)
+            const auto drawSubtitleAt = [&](float x)
             {
-                SolidBrush shadow(subShadow.color);
-                const RectF shadowRect(subtitleRect.X - subtitleOffset + 1.0f * scale,
-                    subtitleRect.Y + 1.0f * scale, subtitleDrawWidth, subtitleRect.Height);
-                graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, shadowRect,
-                    &textFormat, &shadow);
+                if (subShadow.on)
+                {
+                    SolidBrush shadow(subShadow.color);
+                    const RectF shadowRect(x + 1.0f * scale, subtitleRect.Y + 1.0f * scale,
+                        subtitleDrawWidth, subtitleRect.Height);
+                    graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, shadowRect,
+                        &textFormat, &shadow);
+                }
+                SolidBrush subtitleBrush(subtitleFontSpec.color);
+                const RectF drawRect(x, subtitleRect.Y, subtitleDrawWidth,
+                    subtitleRect.Height);
+                graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, drawRect,
+                    &textFormat, &subtitleBrush);
+            };
+            drawSubtitleAt(subtitleRect.X - subtitleOffset);
+            if (subtitleWrap)
+            {
+                drawSubtitleAt(subtitleRect.X - subtitleOffset + subtitleCycle);
             }
-            SolidBrush subtitleBrush(subtitleFontSpec.color);
-            const RectF subtitleDrawRect(subtitleRect.X - subtitleOffset, subtitleRect.Y,
-                subtitleDrawWidth, subtitleRect.Height);
-            graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, subtitleDrawRect,
-                &textFormat, &subtitleBrush);
             if (subtitleOffset > 0.0f)
             {
                 graphics.ResetClip();
             }
 
-            layout.scrollActive = view.scrollText &&
-                (titleOverflow > 0.5f || subtitleOverflow > 0.5f);
+            layout.scrollActive = view.scrollMode != ScrollMode::Off &&
+            (titleOverflow > 0.5f || subtitleOverflow > 0.5f);
         }
         else
         {
-            layout.scrollActive = view.scrollText && titleOverflow > 0.5f;
+            layout.scrollActive = view.scrollMode != ScrollMode::Off &&
+                titleOverflow > 0.5f;
         }
     }
 

@@ -33,7 +33,7 @@ struct TrackView
     bool         isPlaying  = false;
     bool         seeking    = false;
     bool         hasBackground = false;
-    bool         scrollText = false;
+    ScrollMode   scrollMode = ScrollMode::Off;
     std::wstring title;
     std::wstring subtitle;
     std::wstring emptyText;

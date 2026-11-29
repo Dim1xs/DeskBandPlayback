@@ -60,6 +60,11 @@ int ClampSubtitle(int value)
 {
     return std::clamp(value, 0, SubtitleCount() - 1);
 }
+
+int ClampScroll(int value)
+{
+    return std::clamp(value, 0, ScrollCount() - 1);
+}
 } // namespace
 
 const wchar_t* ThemeDisplayName(ThemeId theme)
@@ -104,6 +109,22 @@ const wchar_t* SubtitleDisplayName(SubtitleMode mode)
     }
 }
 
+const wchar_t* ScrollDisplayName(ScrollMode mode)
+{
+    switch (mode)
+    {
+    case ScrollMode::Marquee:  return L"Scroll (restart)";
+    case ScrollMode::Infinite: return L"Infinite loop";
+    case ScrollMode::Off:
+    default:                   return L"Off";
+    }
+}
+
+int ScrollCount()
+{
+    return static_cast<int>(ScrollMode::Count);
+}
+
 int ThemeCount()
 {
     return static_cast<int>(ThemeId::Count);
@@ -133,7 +154,12 @@ void BandSettings::Load()
     subtitle = static_cast<SubtitleMode>(
         ClampSubtitle(static_cast<int>(ReadDword(key, L"Subtitle", 0))));
     showProgress = ReadDword(key, L"ShowProgress", 1) != 0;
-    scrollLongText = ReadDword(key, L"ScrollLongText", 0) != 0;
+    DWORD scrollRaw = ReadDword(key, L"ScrollMode", 0xFFFFFFFFu);
+    if (scrollRaw == 0xFFFFFFFFu)
+    {
+        scrollRaw = ReadDword(key, L"ScrollLongText", 0) != 0 ? 1u : 0u;
+    }
+    scrollMode = static_cast<ScrollMode>(ClampScroll(static_cast<int>(scrollRaw)));
     emptyText = ReadString(key, L"EmptyText", L"Nothing playing");
     if (emptyText.empty())
     {
@@ -167,7 +193,7 @@ void BandSettings::Save() const
     WriteDword(key, L"Theme", static_cast<DWORD>(theme));
     WriteDword(key, L"Subtitle", static_cast<DWORD>(subtitle));
     WriteDword(key, L"ShowProgress", showProgress ? 1u : 0u);
-    WriteDword(key, L"ScrollLongText", scrollLongText ? 1u : 0u);
+    WriteDword(key, L"ScrollMode", static_cast<DWORD>(scrollMode));
     WriteString(key, L"EmptyText", emptyText);
 
     WriteString(key, L"TitleFamily", titleFont.family);

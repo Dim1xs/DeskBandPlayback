@@ -560,7 +560,7 @@ void CDeskBand::OnPaint(const HDC hdcIn)
     view.accent       = m_accent;
     view.hover        = m_hover;
     view.settings     = &m_settings;
-    view.scrollText      = m_settings.scrollLongText;
+    view.scrollMode      = m_settings.scrollMode;
     view.scrollElapsedMs = GetTickCount64() - m_scrollEpochMs;
 
     UINT dpi = GetDpiForWindow(m_hwnd);
@@ -579,7 +579,8 @@ void CDeskBand::OnPaint(const HDC hdcIn)
     m_hasNext = layout.hasNext;
     m_hasProgress = layout.hasProgress;
 
-    const bool wantScrollTimer = m_settings.scrollLongText && layout.scrollActive;
+    const bool wantScrollTimer =
+        m_settings.scrollMode != ScrollMode::Off && layout.scrollActive;
     if (wantScrollTimer && !m_scrollTimer)
     {
         m_scrollEpochMs = GetTickCount64();

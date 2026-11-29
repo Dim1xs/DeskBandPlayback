@@ -35,12 +35,20 @@ struct FontSettings
     COLORREF     color = CLR_INVALID;
 };
 
+enum class ScrollMode : int
+{
+    Off = 0,
+    Marquee = 1,
+    Infinite = 2,
+    Count
+};
+
 struct BandSettings
 {
     ThemeId      theme = ThemeId::Midnight;
     SubtitleMode subtitle = SubtitleMode::Artist;
     bool         showProgress = true;
-    bool         scrollLongText = false;
+    ScrollMode scrollMode = ScrollMode::Off;
     std::wstring emptyText = L"Nothing playing";
 
     FontSettings titleFont;
@@ -51,7 +59,10 @@ struct BandSettings
     void Reset();
 };
 
+
 const wchar_t* ThemeDisplayName(ThemeId theme);
 const wchar_t* SubtitleDisplayName(SubtitleMode mode);
+const wchar_t* ScrollDisplayName(ScrollMode mode);
+int            ScrollCount();
 int            ThemeCount();
 int            SubtitleCount();
