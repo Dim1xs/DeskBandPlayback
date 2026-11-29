@@ -34,38 +34,16 @@ Build it by yourself or get a latest release from [Releases](https://github.com/
 
 ## Themes
 
-- Midnight
-
-![](/.res/tQaRrxI8gg.png)
-
-- Win9x
-
-![](/.res/jI0pMrPbS9.png)
-
-- Liquid Glass ( pseudo lmao )
-
-![](/.res/9erwjRa40Z.png)
-
-- UWP
-
-![](/.res/TXefsdesCi.png)
-
-- Black
-
-![](/.res/KN4RCWcWbD.png)
-
-- Taskbar ( seems to support TransculentTB )
-
-![](/.res/l2L4crIivX.png)
-![](/.res/NDdPeNABQy.png)
-
-- Neon
-
-![](/.res/zORTTXqiiw.png)
-
-- Paper
-
-![](/.res/qVRMeulPHB.png)
+| Name     | Preview |
+|:---------|:-------:|
+|Midnight|![](/.res/tQaRrxI8gg.png)|
+|Win9x|![](/.res/jI0pMrPbS9.png)|
+|Pseudo Liquid Glass|![](/.res/9erwjRa40Z.png)|
+|UWP|![](/.res/TXefsdesCi.png)|
+|Black|![](/.res/KN4RCWcWbD.png)|
+|Taskbar (**TransculentTB support**)|![](/.res/l2L4crIivX.png) ![](/.res/NDdPeNABQy.png)|
+|Neon|![](/.res/zORTTXqiiw.png)|
+|Paper|![](/.res/qVRMeulPHB.png)|
 
 ## Requirements
 
