@@ -86,8 +86,8 @@ protected:
     void ApplySettings();
     void PickTitleFont();
     void PickArtistFont();
-    std::wstring BuildSubtitle() const;
-    TrackView BuildTrackView() const;
+    std::wstring BuildSubtitle( bool keepSubtitle = false ) const;
+    TrackView BuildTrackView( bool keepSubtitle = false  ) const;
     void ToggleFlyout();
     std::unique_ptr<CFlyout> m_flyout;
 

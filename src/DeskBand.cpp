@@ -67,7 +67,7 @@ std::wstring SourceDisplayName(const std::wstring& appId)
             return mapping.name;
         }
     }
-    
+
     std::wstring name = appId;
     const size_t cut = name.find_last_of(L"\\/!");
     if (cut != std::wstring::npos && cut + 1 < name.size())
@@ -750,7 +750,7 @@ void CDeskBand::OnPlaybackUpdated()
 
     if (m_flyout && m_flyout->IsVisible())
     {
-        m_flyout->RefreshContent(BuildTrackView());
+        m_flyout->RefreshContent(BuildTrackView( true ));
     }
 }
 
@@ -1062,8 +1062,11 @@ void CDeskBand::SeekFromPoint(POINT pt, bool commit)
     InvalidateRect(m_hwnd, nullptr, FALSE);
 }
 
-std::wstring CDeskBand::BuildSubtitle() const
+std::wstring CDeskBand::BuildSubtitle( bool keepSubtitle /* = false */ ) const
 {
+    if ( keepSubtitle )
+        return m_artist.empty() ? m_album : m_artist; 
+
     switch (m_settings.subtitle)
     {
     case SubtitleMode::Album:
@@ -1115,7 +1118,7 @@ void CDeskBand::ApplySettings()
 
     if (m_flyout && m_flyout->IsVisible())
     {
-        m_flyout->RefreshContent(BuildTrackView());
+        m_flyout->RefreshContent(BuildTrackView( true ));
     }
 }
 
@@ -1235,7 +1238,7 @@ void CDeskBand::ShowContextMenu(POINT screenPoint)
     }
 }
 
-TrackView CDeskBand::BuildTrackView() const
+TrackView CDeskBand::BuildTrackView( bool keepSubtitle /* = false */ ) const
 {
     TrackView view;
     view.hasSession   = m_hasSession;
@@ -1243,7 +1246,7 @@ TrackView CDeskBand::BuildTrackView() const
     view.seeking      = m_seeking;
     view.seekFraction = m_seekFraction;
     view.title        = m_title;
-    view.subtitle   = BuildSubtitle();
+    view.subtitle   = BuildSubtitle( keepSubtitle );
     view.sourceName = m_sourceName;
     view.emptyText  = m_settings.emptyText;
     view.positionMs = m_positionMs;
@@ -1292,7 +1295,7 @@ void CDeskBand::ToggleFlyout()
             m_media.ToggleMute();
             if (m_flyout && m_flyout->IsVisible())
             {
-                m_flyout->RefreshContent(BuildTrackView());
+                m_flyout->RefreshContent(BuildTrackView( true ));
             }
         };
         actions.settings = [this]()
@@ -1315,5 +1318,5 @@ void CDeskBand::ToggleFlyout()
     {
         dpi = 96;
     }
-    m_flyout->Show(m_hwnd, g_hInst, BuildTrackView(), dpi);
+    m_flyout->Show(m_hwnd, g_hInst, BuildTrackView( true ), dpi);
 }
