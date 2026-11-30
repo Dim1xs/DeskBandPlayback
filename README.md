@@ -17,6 +17,7 @@ with Windows media controls (Spotify, browsers, foobar2000, VLC, etc.).
 
 *Left-click Flyout*
 ![](/.res/ebeHICuoYl.png) 
+
 *Settings dialog*
 ![](/.res/explorer_D5XzdfdL5g.png)
 
