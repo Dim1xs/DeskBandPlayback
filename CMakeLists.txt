@@ -8,19 +8,22 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(SOURCES
+    src/AudioVolume.cpp
     src/ClassFactory.cpp
     src/DeskBand.cpp
     src/DllMain.cpp
+    src/Flyout.cpp
     src/MediaSession.cpp
     src/Renderer.cpp
     src/Settings.cpp
     src/SettingsDialog.cpp
-    src/Flyout.cpp
 )
 
 set(HEADERS
+    src/AudioVolume.h
     src/ClassFactory.h
     src/DeskBand.h
+    src/Flyout.h
     src/MediaSession.h
     src/Renderer.h
     src/Settings.h
@@ -127,6 +130,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     comdlg32
     windowsapp
     shell32
+    mmdevapi
 )
 
 set_target_properties(${PROJECT_NAME} PROPERTIES

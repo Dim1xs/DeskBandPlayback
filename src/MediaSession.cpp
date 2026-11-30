@@ -1,7 +1,10 @@
 #include "MediaSession.h"
 
+#include "AudioVolume.h"
+
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Media.h>
 #include <winrt/Windows.Media.Control.h>
 #include <winrt/Windows.Storage.Streams.h>
 
@@ -22,6 +25,8 @@ enum class Command : int
     PreviousTrack = 2,
     NextTrack = 3,
     Seek = 4,
+    SetVolume = 7,
+    ToggleMute = 8,
 };
 
 std::shared_ptr<std::vector<uint8_t>> ReadThumbnail(IRandomAccessStreamReference const& reference)
@@ -72,6 +77,10 @@ bool SameVisualState(PlaybackSnapshot const& a, PlaybackSnapshot const& b)
            a.artist == b.artist &&
            a.album == b.album &&
            a.sourceAppId == b.sourceAppId &&
+           a.playbackType == b.playbackType &&
+           a.hasVolume == b.hasVolume &&
+           a.muted == b.muted &&
+           static_cast<int>(a.volume * 100.0f) == static_cast<int>(b.volume * 100.0f) &&
            a.artToken == b.artToken &&
            a.durationMs == b.durationMs &&
            (a.positionMs / 1000) == (b.positionMs / 1000);
@@ -183,6 +192,25 @@ void CMediaSession::SeekTo(long long positionMs)
     }
 }
 
+void CMediaSession::SetVolume(float level)
+{
+    m_volumeLevel = std::clamp(level, 0.0f, 1.0f);
+    m_command = static_cast<int>(Command::SetVolume);
+    if (m_wakeEvent)
+    {
+        SetEvent(m_wakeEvent);
+    }
+}
+
+void CMediaSession::ToggleMute()
+{
+    m_command = static_cast<int>(Command::ToggleMute);
+    if (m_wakeEvent)
+    {
+        SetEvent(m_wakeEvent);
+    }
+}
+
 void CMediaSession::Publish(std::shared_ptr<const PlaybackSnapshot> snapshot)
 {
     {
@@ -234,6 +262,12 @@ void CMediaSession::Run()
     GlobalSystemMediaTransportControlsSessionManager manager{ nullptr };
     GlobalSystemMediaTransportControlsSession session{ nullptr };
 
+    CSystemVolume volume;
+    volume.Initialize();
+    float lastVolume = -1.0f;
+    bool lastMuted = false;
+    bool lastHasVolume = false;
+
     std::wstring lastKey;
     std::shared_ptr<const std::vector<uint8_t>> art;
     uint64_t artToken = 0;
@@ -260,12 +294,27 @@ void CMediaSession::Run()
 
     while (WaitForMultipleObjects(2, handles, FALSE, kPollIntervalMs) != WAIT_OBJECT_0)
     {
-        const int command = m_command.exchange(static_cast<int>(Command::None));
-        if (session)
+        const Command command =
+            static_cast<Command>(m_command.exchange(static_cast<int>(Command::None)));
+
+        if (command == Command::SetVolume)
+        {
+            volume.SetLevel(m_volumeLevel.load());
+        }
+        else if (command == Command::ToggleMute)
+        {
+            float level = 0.0f;
+            bool muted = false;
+            if (volume.Get(level, muted))
+            {
+                volume.SetMuted(!muted);
+            }
+        }
+        else if (session && command != Command::None)
         {
             try
             {
-                switch (static_cast<Command>(command))
+                switch (command)
                 {
                 case Command::TogglePlayPause:
                     session.TryTogglePlayPauseAsync().get();
@@ -398,6 +447,10 @@ void CMediaSession::Run()
                     {
                         snapshot.artist = ToWString(properties.AlbumArtist());
                     }
+                    if (auto type = properties.PlaybackType())
+                    {
+                        snapshot.playbackType = static_cast<int>(type.Value());
+                    }
 
                     const std::wstring key =
                         snapshot.sourceAppId + L'\x1f' + snapshot.title + L'\x1f' +
@@ -461,6 +514,18 @@ void CMediaSession::Run()
                 snapshot = PlaybackSnapshot{};
             }
         }
+
+        float level = 1.0f;
+        bool muted = false;
+        if (volume.Get(level, muted))
+        {
+            lastHasVolume = true;
+            lastVolume = level;
+            lastMuted = muted;
+        }
+        snapshot.hasVolume = lastHasVolume;
+        snapshot.volume = lastVolume < 0.0f ? 1.0f : lastVolume;
+        snapshot.muted = lastMuted;
 
         snapshot.artToken = artToken;
 

@@ -11,7 +11,7 @@ constexpr UINT_PTR kAnimTimer = 1;
 constexpr ULONGLONG kShowMs = 180;
 constexpr ULONGLONG kHideMs = 140;
 constexpr int kContentWidth = 320;
-constexpr int kContentHeight = 88;
+constexpr int kContentHeight = 420;
 constexpr int kShadowMargin = 10;
 constexpr float kSlidePx = 14.0f;
 
@@ -20,11 +20,21 @@ float EaseOutCubic(float t)
     const float p = 1.0f - t;
     return 1.0f - p * p * p;
 }
+
+bool ContainsPoint(const RECT& rect, POINT pt)
+{
+    return PtInRect(&rect, pt) != FALSE;
+}
 } // namespace
 
 CFlyout::~CFlyout()
 {
     Destroy();
+}
+
+void CFlyout::SetActions(FlyoutActions actions)
+{
+    m_actions = std::move(actions);
 }
 
 void CFlyout::EnsureWindow(HINSTANCE instance)
@@ -99,40 +109,74 @@ void CFlyout::ComputePosition(HWND band)
     MONITORINFO mi{ sizeof(mi) };
     GetMonitorInfoW(MonitorFromWindow(band, MONITOR_DEFAULTTONEAREST), &mi);
     const RECT& work = mi.rcWork;
+    const float scale = static_cast<float>(m_dpi) / 96.0f;
+    const int shadow = static_cast<int>(std::lround(kShadowMargin * scale));
+
+    const auto alignedX = [&]() -> int
+    {
+        switch (m_settings.flyoutAlignment)
+        {
+        case FlyoutAlignment::Left:
+            return static_cast<int>(bandRect.left) - shadow;
+        case FlyoutAlignment::Right:
+            return static_cast<int>(bandRect.right) - m_width + shadow;
+        case FlyoutAlignment::Center:
+        default:
+            return ((bandRect.left + bandRect.right) / 2) - m_width / 2;
+        }
+    };
+
+    const auto alignedY = [&]() -> int
+    {
+        switch (m_settings.flyoutAlignment)
+        {
+        case FlyoutAlignment::Left:
+            return static_cast<int>(bandRect.top) - shadow;
+        case FlyoutAlignment::Right:
+            return static_cast<int>(bandRect.bottom) - m_height + shadow;
+        case FlyoutAlignment::Center:
+        default:
+            return ((bandRect.top + bandRect.bottom) / 2) - m_height / 2;
+        }
+    };
 
     switch (abd.uEdge)
     {
     case ABE_TOP:
-        m_basePos.x = bandRect.left;
+        m_basePos.x = alignedX();
         m_basePos.y = abd.rc.bottom + 4;
         m_slideSign = -1;
         m_horizontalSlide = false;
         break;
     case ABE_LEFT:
         m_basePos.x = abd.rc.right + 4;
-        m_basePos.y = bandRect.top;
+        m_basePos.y = alignedY();
         m_slideSign = -1;
         m_horizontalSlide = true;
         break;
     case ABE_RIGHT:
         m_basePos.x = abd.rc.left - m_width - 4;
-        m_basePos.y = bandRect.top;
+        m_basePos.y = alignedY();
         m_slideSign = 1;
         m_horizontalSlide = true;
         break;
     case ABE_BOTTOM:
     default:
-        m_basePos.x = bandRect.left;
+        m_basePos.x = alignedX();
         m_basePos.y = abd.rc.top - m_height - 4;
         m_slideSign = 1;
         m_horizontalSlide = false;
         break;
     }
 
-    m_basePos.x = std::clamp(m_basePos.x, work.left + 4,
-        std::max(work.left + 4, work.right - m_width - 4));
-    m_basePos.y = std::clamp(m_basePos.y, work.top + 4,
-        std::max(work.top + 4, work.bottom - m_height - 4));
+    m_basePos.x = static_cast<LONG>(std::clamp(static_cast<int>(m_basePos.x),
+        static_cast<int>(work.left) + 4,
+        std::max(static_cast<int>(work.left) + 4,
+            static_cast<int>(work.right) - m_width - 4)));
+    m_basePos.y = static_cast<LONG>(std::clamp(static_cast<int>(m_basePos.y),
+        static_cast<int>(work.top) + 4,
+        std::max(static_cast<int>(work.top) + 4,
+            static_cast<int>(work.bottom) - m_height - 4)));
 }
 
 void CFlyout::RenderContent()
@@ -142,7 +186,8 @@ void CFlyout::RenderContent()
     {
         Gdiplus::Graphics graphics(m_bitmap.get());
         RECT rc{ 0, 0, m_width, m_height };
-        DrawFlyoutView(graphics, rc, m_dpi, m_view);
+        m_view.hover = m_hover;
+        m_layout = DrawFlyoutView(graphics, rc, m_dpi, m_view);
     }
 
     if (m_dibBits)
@@ -164,6 +209,7 @@ void CFlyout::RenderContent()
         }
     }
 }
+
 void CFlyout::Present(float k)
 {
     m_lastK = k;
@@ -217,16 +263,8 @@ void CFlyout::Tick()
     }
 }
 
-void CFlyout::Show(HWND band, HINSTANCE instance, const TrackView& view, UINT dpi)
+void CFlyout::ApplyView(const TrackView& view)
 {
-    m_band = band;
-    m_dpi = dpi ? dpi : 96;
-    EnsureWindow(instance);
-
-    const float scale = static_cast<float>(m_dpi) / 96.0f;
-    m_width = static_cast<int>(std::lround((kContentWidth + 2 * kShadowMargin) * scale));
-    m_height = static_cast<int>(std::lround((kContentHeight + 2 * kShadowMargin) * scale));
-
     m_settings = view.settings ? *view.settings : BandSettings{};
     m_view = view;
     m_view.settings = &m_settings;
@@ -242,9 +280,36 @@ void CFlyout::Show(HWND band, HINSTANCE instance, const TrackView& view, UINT dp
         m_view.art = nullptr;
     }
 
-    CreateSurface();
-    RenderContent();
+    m_view.hover = m_hover;
+    if (m_seeking)
+    {
+        m_view.seeking = true;
+        m_view.seekFraction = m_dragFraction;
+    }
+    if (m_draggingVolume)
+    {
+        m_view.volume = m_dragFraction;
+        m_view.muted = false;
+    }
+}
 
+void CFlyout::Show(HWND band, HINSTANCE instance, const TrackView& view, UINT dpi)
+{
+    m_band = band;
+    m_dpi = dpi ? dpi : 96;
+    EnsureWindow(instance);
+
+    const float scale = static_cast<float>(m_dpi) / 96.0f;
+    m_width = static_cast<int>(std::lround((kContentWidth + 2 * kShadowMargin) * scale));
+    m_height = static_cast<int>(std::lround((kContentHeight + 2 * kShadowMargin) * scale));
+
+    m_hover = BandControl::None;
+    m_drag = BandControl::None;
+    m_seeking = false;
+    m_draggingVolume = false;
+
+    ApplyView(view);
+    CreateSurface();
     RenderContent();
     ComputePosition(band);
 
@@ -280,20 +345,7 @@ void CFlyout::RefreshContent(const TrackView& view)
     {
         return;
     }
-    m_settings = view.settings ? *view.settings : BandSettings{};
-    m_view = view;
-    m_view.settings = &m_settings;
-    if (m_view.art && m_view.art->GetLastStatus() == Gdiplus::Ok)
-    {
-        m_art.reset(m_view.art->Clone(0, 0, m_view.art->GetWidth(),
-            m_view.art->GetHeight(), PixelFormat32bppPARGB));
-        m_view.art = m_art.get();
-    }
-    else
-    {
-        m_art.reset();
-        m_view.art = nullptr;
-    }
+    ApplyView(view);
     RenderContent();
     Present(m_lastK);
 }
@@ -315,6 +367,169 @@ void CFlyout::Destroy()
     m_visible = false;
     DeleteSurface();
     DestroyWindow(hwnd);
+}
+
+float CFlyout::FractionFromRect(const RECT& rect, POINT client) const
+{
+    const int width = rect.right - rect.left;
+    if (width <= 0)
+    {
+        return 0.0f;
+    }
+    return std::clamp(static_cast<float>(client.x - rect.left) /
+                          static_cast<float>(width),
+        0.0f, 1.0f);
+}
+
+BandControl CFlyout::HitTest(POINT client) const
+{
+    if (m_layout.hasPrevious && ContainsPoint(m_layout.previous, client))
+    {
+        return BandControl::Previous;
+    }
+    if (m_layout.hasPlayPause && ContainsPoint(m_layout.playPause, client))
+    {
+        return BandControl::PlayPause;
+    }
+    if (m_layout.hasNext && ContainsPoint(m_layout.next, client))
+    {
+        return BandControl::Next;
+    }
+    if (m_layout.hasProgress && ContainsPoint(m_layout.progress, client))
+    {
+        return BandControl::Progress;
+    }
+    if (m_layout.hasVolume && ContainsPoint(m_layout.volume, client))
+    {
+        return BandControl::Volume;
+    }
+    if (m_layout.hasMute && ContainsPoint(m_layout.mute, client))
+    {
+        return BandControl::Mute;
+    }
+    return BandControl::None;
+}
+
+void CFlyout::SetHover(BandControl control)
+{
+    if (control == m_hover)
+    {
+        return;
+    }
+    m_hover = control;
+    RenderContent();
+    Present(m_lastK);
+}
+
+void CFlyout::BeginDrag(BandControl control, POINT client)
+{
+    m_drag = control;
+    m_hover = control;
+    if (control == BandControl::Progress)
+    {
+        m_seeking = true;
+        m_dragFraction = FractionFromRect(m_layout.progress, client);
+        m_view.seeking = true;
+        m_view.seekFraction = m_dragFraction;
+    }
+    else if (control == BandControl::Volume)
+    {
+        m_draggingVolume = true;
+        m_dragFraction = FractionFromRect(m_layout.volume, client);
+        m_view.volume = m_dragFraction;
+        m_view.muted = false;
+        if (m_actions.volume)
+        {
+            m_actions.volume(m_dragFraction);
+        }
+    }
+    RenderContent();
+    Present(m_lastK);
+}
+
+void CFlyout::UpdateDrag(POINT client, bool commit)
+{
+    if (m_drag == BandControl::Progress)
+    {
+        m_dragFraction = FractionFromRect(m_layout.progress, client);
+        m_view.seeking = true;
+        m_view.seekFraction = m_dragFraction;
+        m_view.positionMs = static_cast<long long>(
+            static_cast<double>(m_view.durationMs) * m_dragFraction);
+        if (commit && m_view.durationMs > 0 && m_actions.seek)
+        {
+            m_actions.seek(m_view.positionMs);
+        }
+    }
+    else if (m_drag == BandControl::Volume)
+    {
+        m_dragFraction = FractionFromRect(m_layout.volume, client);
+        m_view.volume = m_dragFraction;
+        m_view.muted = false;
+        if (m_actions.volume)
+        {
+            m_actions.volume(m_dragFraction);
+        }
+    }
+    RenderContent();
+    Present(m_lastK);
+}
+
+void CFlyout::EndDrag(POINT client)
+{
+    if (m_drag == BandControl::None)
+    {
+        return;
+    }
+
+    UpdateDrag(client, true);
+    if (m_drag == BandControl::Progress)
+    {
+        m_seeking = false;
+        m_view.seeking = false;
+    }
+    else if (m_drag == BandControl::Volume)
+    {
+        m_draggingVolume = false;
+    }
+    m_drag = BandControl::None;
+    m_hover = HitTest(client);
+    RenderContent();
+    Present(m_lastK);
+}
+
+void CFlyout::Activate(BandControl control)
+{
+    switch (control)
+    {
+    case BandControl::Previous:
+        if (m_actions.previous)
+        {
+            m_actions.previous();
+        }
+        break;
+    case BandControl::PlayPause:
+        if (m_actions.playPause)
+        {
+            m_actions.playPause();
+        }
+        break;
+    case BandControl::Next:
+        if (m_actions.next)
+        {
+            m_actions.next();
+        }
+        break;
+    case BandControl::Mute:
+        if (m_actions.mute)
+        {
+            m_actions.mute();
+        }
+        break;
+    case BandControl::None:
+    default:
+        break;
+    }
 }
 
 LRESULT CALLBACK CFlyout::WndProc(HWND hwnd, UINT message, WPARAM wParam,
@@ -341,21 +556,77 @@ LRESULT CALLBACK CFlyout::WndProc(HWND hwnd, UINT message, WPARAM wParam,
             return 0;
         }
         break;
-    case WM_LBUTTONUP:
+
+    case WM_MOUSEMOVE:
     {
         POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
-        ClientToScreen(hwnd, &pt);
-        RECT rc{};
-        GetWindowRect(hwnd, &rc);
-        if (PtInRect(&rc, pt) == FALSE)
+        if (self->m_drag != BandControl::None)
         {
-            self->Hide();   // клик снаружи — свернуть
+            self->UpdateDrag(pt, false);
+        }
+        else
+        {
+            self->SetHover(self->HitTest(pt));
         }
         return 0;
     }
+
+    case WM_LBUTTONDOWN:
+    {
+        POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+        const BandControl control = self->HitTest(pt);
+        if (control == BandControl::Progress || control == BandControl::Volume)
+        {
+            self->BeginDrag(control, pt);
+            return 0;
+        }
+        return 0;
+    }
+
+    case WM_LBUTTONUP:
+    {
+        POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+        if (self->m_drag != BandControl::None)
+        {
+            self->EndDrag(pt);
+            return 0;
+        }
+
+        POINT screen = pt;
+        ClientToScreen(hwnd, &screen);
+        RECT rc{};
+        GetWindowRect(hwnd, &rc);
+        if (!PtInRect(&rc, screen))
+        {
+            self->Hide();
+            return 0;
+        }
+
+        const BandControl control = self->HitTest(pt);
+        if (control != BandControl::None)
+        {
+            self->Activate(control);
+        }
+        return 0;
+    }
+
+    case WM_SETCURSOR:
+    {
+        POINT pt{};
+        if (GetCursorPos(&pt) && ScreenToClient(hwnd, &pt) &&
+            self->HitTest(pt) != BandControl::None)
+        {
+            SetCursor(LoadCursorW(nullptr, IDC_HAND));
+            return TRUE;
+        }
+        SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+        return TRUE;
+    }
+
     case WM_RBUTTONUP:
         self->Hide();
         return 0;
+
     case WM_CAPTURECHANGED:
         self->m_captured = false;
         if (self->m_visible)
@@ -363,20 +634,25 @@ LRESULT CALLBACK CFlyout::WndProc(HWND hwnd, UINT message, WPARAM wParam,
             self->Hide();
         }
         return 0;
+
     case WM_KEYDOWN:
         if (wParam == VK_ESCAPE)
         {
             self->Hide();
         }
         return 0;
+
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;   // не отбираем фокус у приложения пользователя
+
     case WM_ERASEBKGND:
         return 1;
+
     case WM_NCDESTROY:
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
         self->m_hwnd = nullptr;
         return 0;
+
     default:
         break;
     }

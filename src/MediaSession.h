@@ -21,6 +21,12 @@ struct PlaybackSnapshot
     long long   positionMs = 0;
     long long   durationMs = 0;
 
+    int         playbackType = 0;   // Windows.Media.MediaPlaybackType
+
+    bool        hasVolume = false;
+    float       volume = 1.0f;
+    bool        muted = false;
+
     uint64_t                                  artToken = 0;
     std::shared_ptr<const std::vector<uint8_t>> art;
 };
@@ -43,6 +49,8 @@ public:
     void PreviousTrack();
     void NextTrack();
     void SeekTo(long long positionMs);
+    void SetVolume(float level);
+    void ToggleMute();
 
 private:
     static DWORD WINAPI ThreadProc(LPVOID param);
@@ -58,4 +66,5 @@ private:
     std::atomic<bool> m_postPending{ false };
     std::atomic<int>  m_command{ 0 };
     std::atomic<long long> m_seekMs{ 0 };
+    std::atomic<float> m_volumeLevel{ 1.0f };
 };

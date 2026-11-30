@@ -43,12 +43,21 @@ enum class ScrollMode : int
     Count
 };
 
+enum class FlyoutAlignment : int
+{
+    Left = 0,
+    Center,
+    Right,
+    Count
+};
+
 struct BandSettings
 {
     ThemeId      theme = ThemeId::Midnight;
     SubtitleMode subtitle = SubtitleMode::Artist;
     bool         showProgress = true;
     ScrollMode scrollMode = ScrollMode::Off;
+    FlyoutAlignment flyoutAlignment = FlyoutAlignment::Center;
     std::wstring emptyText = L"Nothing playing";
 
     FontSettings titleFont;
@@ -63,6 +72,8 @@ struct BandSettings
 const wchar_t* ThemeDisplayName(ThemeId theme);
 const wchar_t* SubtitleDisplayName(SubtitleMode mode);
 const wchar_t* ScrollDisplayName(ScrollMode mode);
+const wchar_t* FlyoutAlignmentDisplayName(FlyoutAlignment alignment);
 int            ScrollCount();
 int            ThemeCount();
 int            SubtitleCount();
+int            FlyoutAlignmentCount();

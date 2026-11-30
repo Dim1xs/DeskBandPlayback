@@ -65,6 +65,11 @@ int ClampScroll(int value)
 {
     return std::clamp(value, 0, ScrollCount() - 1);
 }
+
+int ClampFlyoutAlignment(int value)
+{
+    return std::clamp(value, 0, FlyoutAlignmentCount() - 1);
+}
 } // namespace
 
 const wchar_t* ThemeDisplayName(ThemeId theme)
@@ -120,6 +125,17 @@ const wchar_t* ScrollDisplayName(ScrollMode mode)
     }
 }
 
+const wchar_t* FlyoutAlignmentDisplayName(FlyoutAlignment alignment)
+{
+    switch (alignment)
+    {
+    case FlyoutAlignment::Left:   return L"Left border";
+    case FlyoutAlignment::Center: return L"Center";
+    case FlyoutAlignment::Right:  return L"Right border";
+    default:                      return L"Center";
+    }
+}
+
 int ScrollCount()
 {
     return static_cast<int>(ScrollMode::Count);
@@ -133,6 +149,11 @@ int ThemeCount()
 int SubtitleCount()
 {
     return static_cast<int>(SubtitleMode::Count);
+}
+
+int FlyoutAlignmentCount()
+{
+    return static_cast<int>(FlyoutAlignment::Count);
 }
 
 void BandSettings::Reset()
@@ -160,6 +181,9 @@ void BandSettings::Load()
         scrollRaw = ReadDword(key, L"ScrollLongText", 0) != 0 ? 1u : 0u;
     }
     scrollMode = static_cast<ScrollMode>(ClampScroll(static_cast<int>(scrollRaw)));
+    flyoutAlignment = static_cast<FlyoutAlignment>(ClampFlyoutAlignment(
+        static_cast<int>(ReadDword(key, L"FlyoutAlignment",
+            static_cast<DWORD>(FlyoutAlignment::Center)))));
     emptyText = ReadString(key, L"EmptyText", L"Nothing playing");
     if (emptyText.empty())
     {
@@ -194,6 +218,7 @@ void BandSettings::Save() const
     WriteDword(key, L"Subtitle", static_cast<DWORD>(subtitle));
     WriteDword(key, L"ShowProgress", showProgress ? 1u : 0u);
     WriteDword(key, L"ScrollMode", static_cast<DWORD>(scrollMode));
+    WriteDword(key, L"FlyoutAlignment", static_cast<DWORD>(flyoutAlignment));
     WriteString(key, L"EmptyText", emptyText);
 
     WriteString(key, L"TitleFamily", titleFont.family);

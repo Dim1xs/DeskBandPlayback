@@ -5,6 +5,7 @@
 #include <shlwapi.h>
 
 #include <algorithm>
+#include <cwctype>
 
 #include "DeskBand.h"
 #include "Renderer.h"
@@ -13,6 +14,82 @@
 
 #define RECTWIDTH(x)   ((x).right - (x).left)
 #define RECTHEIGHT(x)  ((x).bottom - (x).top)
+
+namespace
+{
+std::wstring SourceDisplayName(const std::wstring& appId)
+{
+    if (appId.empty())
+    {
+        return L"";
+    }
+
+    std::wstring lower = appId;
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+        [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
+
+    struct Mapping
+    {
+        const wchar_t* token;
+        const wchar_t* name;
+    };
+    static const Mapping mappings[] = {
+        { L"spotify",     L"Spotify" },
+        { L"zunemusic",   L"Media Player" },
+        { L"mediaplayer", L"Media Player" },
+        { L"wmplayer",    L"Windows Media Player" },
+        { L"msedge",      L"Edge" },
+        { L"chrome",      L"Chrome" },
+        { L"firefox",     L"Firefox" },
+        { L"librewolf",   L"LibreWolf" },
+        { L"opera",       L"Opera" },
+        { L"brave",       L"Brave" },
+        { L"vivaldi",     L"Vivaldi" },
+        { L"vlc",         L"VLC" },
+        { L"aimp",        L"AIMP" },
+        { L"musicbee",    L"MusicBee" },
+        { L"foobar",      L"foobar2000" },
+        { L"telegram",    L"Telegram" },
+        { L"yandex",      L"Yandex Music" },
+        { L"itunes",      L"iTunes" },
+        { L"groove",      L"Groove" },
+        { L"deezer",      L"Deezer" },
+        { L"tidal",       L"TIDAL" },
+        { L"amazonmusic", L"Amazon Music" },
+        { L"soundcloud",  L"SoundCloud" },
+        { L"potplayer",   L"PotPlayer" },
+    };
+
+    for (const Mapping& mapping : mappings)
+    {
+        if (lower.find(mapping.token) != std::wstring::npos)
+        {
+            return mapping.name;
+        }
+    }
+    
+    std::wstring name = appId;
+    const size_t cut = name.find_last_of(L"\\/!");
+    if (cut != std::wstring::npos && cut + 1 < name.size())
+    {
+        name = name.substr(cut + 1);
+    }
+    if (name.size() > 4 &&
+        _wcsicmp(name.c_str() + name.size() - 4, L".exe") == 0)
+    {
+        name.resize(name.size() - 4);
+    }
+    if (name.empty())
+    {
+        name = appId;
+    }
+    if (!name.empty())
+    {
+        name[0] = static_cast<wchar_t>(std::towupper(name[0]));
+    }
+    return name;
+}
+} // namespace
 
 extern long         g_cDllRef;
 extern HINSTANCE    g_hInst;
@@ -635,9 +712,13 @@ void CDeskBand::OnPlaybackUpdated()
     m_isPlaying  = snapshot->isPlaying;
     m_positionMs = snapshot->positionMs;
     m_durationMs = snapshot->durationMs;
-    m_title      = snapshot->title;
     m_artist     = snapshot->artist;
     m_album      = snapshot->album;
+    m_sourceName = SourceDisplayName(snapshot->sourceAppId);
+    m_playbackType = snapshot->playbackType;
+    m_hasVolume  = snapshot->hasVolume;
+    m_volume     = snapshot->volume;
+    m_muted      = snapshot->muted;
 
     if (snapshot->title != m_title)
     {
@@ -1163,13 +1244,20 @@ TrackView CDeskBand::BuildTrackView() const
     view.seekFraction = m_seekFraction;
     view.title        = m_title;
     view.subtitle   = BuildSubtitle();
+    view.sourceName = m_sourceName;
     view.emptyText  = m_settings.emptyText;
     view.positionMs = m_positionMs;
     view.durationMs = m_durationMs;
+    view.playbackType = m_playbackType;
+    view.hasVolume  = m_hasVolume;
+    view.volume     = m_volume;
+    view.muted      = m_muted;
     view.art        = m_art.get();
     view.accent     = m_accent;
     view.hover      = m_hover;
     view.settings   = &m_settings;
+    view.scrollMode = m_settings.scrollMode;
+    view.scrollElapsedMs = GetTickCount64() - m_scrollEpochMs;
     return view;
 }
 
@@ -1178,6 +1266,44 @@ void CDeskBand::ToggleFlyout()
     if (!m_flyout)
     {
         m_flyout = std::make_unique<CFlyout>();
+
+        FlyoutActions actions;
+        actions.previous = [this]() { m_media.PreviousTrack(); };
+        actions.playPause = [this]() { m_media.TogglePlayPause(); };
+        actions.next = [this]() { m_media.NextTrack(); };
+        actions.seek = [this](long long positionMs)
+        {
+            m_positionMs = positionMs;
+            m_media.SeekTo(positionMs);
+            if (m_hwnd)
+            {
+                InvalidateRect(m_hwnd, nullptr, FALSE);
+            }
+        };
+        actions.volume = [this](float level)
+        {
+            m_volume = level;
+            m_muted = false;
+            m_media.SetVolume(level);
+        };
+        actions.mute = [this]()
+        {
+            m_muted = !m_muted;
+            m_media.ToggleMute();
+            if (m_flyout && m_flyout->IsVisible())
+            {
+                m_flyout->RefreshContent(BuildTrackView());
+            }
+        };
+        actions.settings = [this]()
+        {
+            if (m_flyout)
+            {
+                m_flyout->Hide();
+            }
+            ShowSettings();
+        };
+        m_flyout->SetActions(std::move(actions));
     }
     if (m_flyout->IsVisible())
     {

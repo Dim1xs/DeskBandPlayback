@@ -20,6 +20,7 @@ enum ControlId : int
     ID_SUBTITLE,
     ID_SHOW_PROGRESS,
     ID_SCROLL_TEXT,
+    ID_FLYOUT_ALIGN,
     ID_EMPTY_TEXT,
     ID_TITLE_FONT,
     ID_ARTIST_FONT,
@@ -39,6 +40,7 @@ struct DialogState
     HWND      titleFontButton = nullptr;
     HWND      artistFontButton = nullptr;
     HWND      scrollCombo = nullptr;
+    HWND      flyoutAlignCombo = nullptr;
     UINT      dpi = 96;
     BandSettings draft;
     std::function<void(const BandSettings&)> onApply;
@@ -160,8 +162,19 @@ void WriteControls(DialogState* state)
                 reinterpret_cast<LPARAM>(ScrollDisplayName(static_cast<ScrollMode>(i))));
         }
     }
+    if (SendMessageW(state->flyoutAlignCombo, CB_GETCOUNT, 0, 0) == 0)
+    {
+        for (int i = 0; i < FlyoutAlignmentCount(); ++i)
+        {
+            SendMessageW(state->flyoutAlignCombo, CB_ADDSTRING, 0,
+                reinterpret_cast<LPARAM>(FlyoutAlignmentDisplayName(
+                    static_cast<FlyoutAlignment>(i))));
+        }
+    }
     SendMessageW(state->scrollCombo, CB_SETCURSEL,
         static_cast<WPARAM>(state->draft.scrollMode), 0);
+    SendMessageW(state->flyoutAlignCombo, CB_SETCURSEL,
+        static_cast<WPARAM>(state->draft.flyoutAlignment), 0);
 
     SendMessageW(state->themeCombo, CB_SETCURSEL,
         static_cast<WPARAM>(state->draft.theme), 0);
@@ -192,6 +205,13 @@ void ReadControls(DialogState* state)
     if (scroll >= 0 && scroll < ScrollCount())
     {
         state->draft.scrollMode = static_cast<ScrollMode>(scroll);
+    }
+
+    const int align =
+        static_cast<int>(SendMessageW(state->flyoutAlignCombo, CB_GETCURSEL, 0, 0));
+    if (align >= 0 && align < FlyoutAlignmentCount())
+    {
+        state->draft.flyoutAlignment = static_cast<FlyoutAlignment>(align);
     }
 
     state->draft.showProgress =
@@ -230,7 +250,7 @@ void CreateControls(DialogState* state)
         parent, nullptr, state->instance, state);
 
     CreateControl(parent, state->instance, L"BUTTON", L"Appearance", BS_GROUPBOX, S(16), S(84),
-                  S(438), S(136), 0, font);
+                  S(438), S(178), 0, font);
     CreateControl(parent, state->instance, L"STATIC", L"Theme:", SS_LEFT, S(28), S(110), S(64),
                   S(20), 0, font);
     state->themeCombo = CreateControl(
@@ -256,36 +276,43 @@ void CreateControls(DialogState* state)
         CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, S(228), S(174), S(150), S(200),
         ID_SCROLL_TEXT, font);
 
-    CreateControl(parent, state->instance, L"BUTTON", L"Text", BS_GROUPBOX, S(16), S(230),
+    CreateControl(parent, state->instance, L"STATIC", L"Flyout Align:", SS_LEFT, S(28), S(212),
+        S(70), S(20), 0, font);
+    state->flyoutAlignCombo = CreateControl(
+        parent, state->instance, L"COMBOBOX", L"",
+        CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, S(100), S(208), S(210), S(200),
+        ID_FLYOUT_ALIGN, font);
+
+    CreateControl(parent, state->instance, L"BUTTON", L"Text", BS_GROUPBOX, S(16), S(272),
                   S(438), S(180), 0, font);
-    CreateControl(parent, state->instance, L"STATIC", L"Title font:", SS_LEFT, S(28), S(258),
+    CreateControl(parent, state->instance, L"STATIC", L"Title font:", SS_LEFT, S(28), S(300),
                   S(70), S(20), 0, font);
     state->titleFontButton = CreateControl(
-        parent, state->instance, L"BUTTON", L"", BS_PUSHBUTTON | WS_TABSTOP, S(100), S(254),
+        parent, state->instance, L"BUTTON", L"", BS_PUSHBUTTON | WS_TABSTOP, S(100), S(296),
         S(330), S(28), ID_TITLE_FONT, font);
-    CreateControl(parent, state->instance, L"STATIC", L"Artist font:", SS_LEFT, S(28), S(294),
+    CreateControl(parent, state->instance, L"STATIC", L"Artist font:", SS_LEFT, S(28), S(336),
                   S(70), S(20), 0, font);
     state->artistFontButton = CreateControl(
-        parent, state->instance, L"BUTTON", L"", BS_PUSHBUTTON | WS_TABSTOP, S(100), S(290),
+        parent, state->instance, L"BUTTON", L"", BS_PUSHBUTTON | WS_TABSTOP, S(100), S(332),
         S(330), S(28), ID_ARTIST_FONT, font);
 
-    CreateControl(parent, state->instance, L"STATIC", L"Empty text:", SS_LEFT, S(28), S(330),
+    CreateControl(parent, state->instance, L"STATIC", L"Empty text:", SS_LEFT, S(28), S(372),
                   S(70), S(20), 0, font);
     state->emptyEdit = CreateControl(
-        parent, state->instance, L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, S(100), S(326),
+        parent, state->instance, L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, S(100), S(368),
         S(330), S(24), ID_EMPTY_TEXT, font);
     CreateControl(parent, state->instance, L"STATIC",
                   L"Font buttons open the system picker: family, size, style and colour.",
-                  SS_LEFT, S(28), S(396), S(410), S(36), 0, font);
+                  SS_LEFT, S(28), S(410), S(410), S(32), 0, font);
 
     CreateControl(parent, state->instance, L"BUTTON", L"Defaults", BS_PUSHBUTTON | WS_TABSTOP,
-                  S(16), S(424), S(110), S(30), ID_DEFAULTS, font);
+                  S(16), S(466), S(110), S(30), ID_DEFAULTS, font);
     CreateControl(parent, state->instance, L"BUTTON", L"Apply", BS_PUSHBUTTON | WS_TABSTOP,
-                  S(210), S(424), S(80), S(30), ID_APPLY, font);
+                  S(210), S(466), S(80), S(30), ID_APPLY, font);
     CreateControl(parent, state->instance, L"BUTTON", L"Cancel", BS_PUSHBUTTON | WS_TABSTOP,
-                  S(300), S(424), S(80), S(30), IDCANCEL, font);
+                  S(300), S(466), S(80), S(30), IDCANCEL, font);
     CreateControl(parent, state->instance, L"BUTTON", L"OK",
-                  BS_DEFPUSHBUTTON | WS_TABSTOP, S(390), S(424), S(64), S(30), IDOK, font);
+                  BS_DEFPUSHBUTTON | WS_TABSTOP, S(390), S(466), S(64), S(30), IDOK, font);
 }
 
 std::wstring PreviewSubtitle(const BandSettings& settings)
@@ -443,6 +470,19 @@ LRESULT CALLBACK DialogProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             }
             break;
 
+        case ID_FLYOUT_ALIGN:
+            if (notification == CBN_SELCHANGE)
+            {
+                const int align = static_cast<int>(
+                    SendMessageW(state->flyoutAlignCombo, CB_GETCURSEL, 0, 0));
+                if (align >= 0 && align < FlyoutAlignmentCount())
+                {
+                    state->draft.flyoutAlignment = static_cast<FlyoutAlignment>(align);
+                }
+                InvalidateRect(state->preview, nullptr, TRUE);
+            }
+            break;
+
         case ID_TITLE_FONT:
             PickFont(hwnd, state->dpi, state->draft.titleFont, L"Segoe UI Semibold", 13, false,
                      RGB(246, 247, 250));
@@ -552,7 +592,7 @@ bool ShowSettingsDialog(HWND owner, HINSTANCE instance, const BandSettings& init
     bool accepted = false;
     state->accepted = &accepted;
 
-    RECT rc{ 0, 0, state->S(470), state->S(472) };
+    RECT rc{ 0, 0, state->S(470), state->S(512) };
     AdjustWindowRectEx(&rc, WS_CAPTION | WS_SYSMENU, FALSE, WS_EX_TOOLWINDOW);
     const int width = rc.right - rc.left;
     const int height = rc.bottom - rc.top;

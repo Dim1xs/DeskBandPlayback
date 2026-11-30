@@ -111,9 +111,14 @@ private:
     std::wstring                     m_title;
     std::wstring                     m_artist;
     std::wstring                     m_album;
+    std::wstring                     m_sourceName;
     long long                        m_positionMs = 0;
     long long                        m_durationMs = 0;
     long long                        m_scrollEpochMs = 0;
+    int                              m_playbackType = 0;
+    bool                             m_hasVolume = false;
+    float                            m_volume = 1.0f;
+    bool                             m_muted = false;
     COLORREF                         m_accent = RGB(0x8B, 0x5C, 0xF6);
     RECT                             m_badgeRect{};
     RECT                             m_previousRect{};
