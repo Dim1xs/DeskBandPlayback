@@ -9,9 +9,16 @@ It replaces the plain Microsoft DeskBand SDK sample and uses the modern
 System Media Transport Controls API, so it works with any player that integrates
 with Windows media controls (Spotify, browsers, foobar2000, VLC, etc.).
 
+### **Supports [TranslucentTB](https://github.com/TranslucentTB/TranslucentTB).**
+
+## Looks
+
 <div style="width:300px">
 
-![](/.res/explorer_A3jBvSlWpI.png)
+*Left-click Flyout*
+![](/.res/ebeHICuoYl.png) 
+*Settings dialog*
+![](/.res/explorer_D5XzdfdL5g.png)
 
 </div>
 
@@ -41,7 +48,7 @@ Build it by yourself or get a latest release from [Releases](https://github.com/
 |Pseudo Liquid Glass|![](/.res/9erwjRa40Z.png)|
 |UWP|![](/.res/TXefsdesCi.png)|
 |Black|![](/.res/KN4RCWcWbD.png)|
-|Taskbar (**TransculentTB support**)|![](/.res/l2L4crIivX.png) ![](/.res/NDdPeNABQy.png)|
+|Taskbar (**TranslucentTB support**)|![](/.res/l2L4crIivX.png) ![](/.res/NDdPeNABQy.png)|
 |Neon|![](/.res/zORTTXqiiw.png)|
 |Paper|![](/.res/qVRMeulPHB.png)|
 
