@@ -13,14 +13,14 @@ with Windows media controls (Spotify, browsers, foobar2000, VLC, etc.).
 
 ## Looks
 
-<div style="width:300px">
+<div style="align: center; text-align: center; margin: 0 auto;">
+  
+<img src=".res/ebeHICuoYl.png" style="width: 35%;" />
+<p><em>Left-click Flyout</em></p>
 
-*Left-click Flyout*
-![](/.res/ebeHICuoYl.png) 
-
-*Settings dialog*
-![](/.res/explorer_D5XzdfdL5g.png)
-
+<img src=".res/explorer_D5XzdfdL5g.png" style="width: 35%;" />
+<p><em>Settings dialog</em></p>
+    
 </div>
 
 ## Installation
