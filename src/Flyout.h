@@ -17,6 +17,7 @@ struct FlyoutActions
     std::function<void(float)> volume;
     std::function<void()> mute;
     std::function<void()> settings;
+    std::function<TrackView()> snapshot;
 };
 
 // Всплывающая карточка плеера с анимацией в стиле flyout'а громкости:
@@ -46,6 +47,8 @@ private:
     void CreateSurface();
     void DeleteSurface();
     void ApplyView(const TrackView& view);
+    void UpdateFrameTimer();
+    void FrameTick();
     void SetHover(BandControl control);
     BandControl HitTest(POINT client) const;
     void BeginDrag(BandControl control, POINT client);
@@ -62,9 +65,10 @@ private:
     HWND m_band = nullptr;
     HINSTANCE m_instance = nullptr;
     std::unique_ptr<Gdiplus::Bitmap> m_bitmap;
-    std::unique_ptr<Gdiplus::Bitmap> m_art;   // клон обложки банда
-    BandSettings m_settings;                  // своя копия настроек
-    TrackView m_view{};                       // ссылается на m_settings/m_art
+    std::unique_ptr<Gdiplus::Bitmap> m_art;
+    const Gdiplus::Bitmap* m_artSource = nullptr;
+    BandSettings m_settings;
+    TrackView m_view{};
     FlyoutActions m_actions;
     FlyoutLayout m_layout;
     BandControl m_hover = BandControl::None;
@@ -81,6 +85,7 @@ private:
     bool m_captured = false;
     bool m_seeking = false;
     bool m_draggingVolume = false;
+    bool m_frameTimer = false;
     float m_lastK = 0.0f;
     ULONGLONG m_animStart = 0;
 };

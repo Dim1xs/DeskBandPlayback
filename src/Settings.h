@@ -56,6 +56,8 @@ struct BandSettings
     ThemeId      theme = ThemeId::Midnight;
     SubtitleMode subtitle = SubtitleMode::Artist;
     bool         showProgress = true;
+    bool         showEmptyArt = true;
+    bool         showArt = true;
     ScrollMode scrollMode = ScrollMode::Off;
     FlyoutAlignment flyoutAlignment = FlyoutAlignment::Center;
     std::wstring emptyText = L"Nothing playing";

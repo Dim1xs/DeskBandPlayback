@@ -2,7 +2,7 @@
 
 #include <objidl.h>
 #include <gdiplus.h>
-
+// #include <iostream>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -743,7 +743,7 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
         textRight = previousX - std::round(6.0f * scale);
     }
 
-    const float textLeft = artRect.X + artRect.Width + std::round(8.0f * scale);
+    float textLeft = artRect.X + artRect.Width + std::round(8.0f * scale);
 
     const float contentTop = padY;
     const float contentBottom = height - padY - (settings.showProgress ? 3.0f * scale : 0.0f);
@@ -771,59 +771,93 @@ BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& vie
     const float textTop = contentTop + (availableHeight - blockHeight) * 0.5f;
 
     {
+        // view.hasSession 
+        // view.isPreview 
+        // settings.showEmptyArt
+        // settings.showArt
+
+        bool bDrawArt = settings.showArt;
+        bool bEmptySession = !view.hasSession;
+        bool bSettingsPreview = view.isPreview;
+        bool bDrawEmptyArt = settings.showEmptyArt;
         GraphicsPath artPath;
-        AddRoundedRect(artPath, artRect, artRadius);
 
-        if (view.art && view.art->GetLastStatus() == Ok)
+        /*
+        std::cout << std::boolalpha;
+        std::cout << "bDrawArt: " << bDrawArt << std::endl;
+        std::cout << "bEmptySession: " << bEmptySession << std::endl;
+        std::cout << "bSettingsPreview: " << bSettingsPreview << std::endl;
+        std::cout << "bDrawEmptyArt: " << bDrawEmptyArt << std::endl;
+        */
+
+        if ( bDrawArt )
         {
-            graphics.SetClip(&artPath);
-            graphics.DrawImage(view.art, artRect);
-            graphics.ResetClip();
-        }
-        else
-        {
-            LinearGradientBrush placeholder(artRect, accentLight, accentDark, 60.0f);
-            graphics.FillPath(&placeholder, &artPath);
+            // empty track art
+            if ( bEmptySession || bSettingsPreview )
+            {
+                if ( bDrawEmptyArt || bSettingsPreview )
+                {
+                    AddRoundedRect(artPath, artRect, artRadius);
 
-            FontFamily symbolFamily(L"Segoe UI Symbol");
-            FontFamily uiFamily(L"Segoe UI");
-            const FontFamily* family = symbolFamily.IsAvailable() ? &symbolFamily : &uiFamily;
-            Font noteFont(family, artSize * 0.50f, FontStyleRegular, UnitPixel);
+                    LinearGradientBrush placeholder(artRect, accentLight, accentDark, 60.0f);
+                    graphics.FillPath(&placeholder, &artPath);
+        
+                    FontFamily symbolFamily(L"Segoe UI Symbol");
+                    FontFamily uiFamily(L"Segoe UI");
+                    const FontFamily* family = symbolFamily.IsAvailable() ? &symbolFamily : &uiFamily;
+                    Font noteFont(family, artSize * 0.50f, FontStyleRegular, UnitPixel);
+        
+                    StringFormat centered;
+                    centered.SetAlignment(StringAlignmentCenter);
+                    centered.SetLineAlignment(StringAlignmentCenter);
+        
+                    SolidBrush noteBrush(Color(225, 255, 255, 255));
+                    graphics.DrawString(L"\u266A", -1, &noteFont, artRect, &centered, &noteBrush);
+                }
+                else 
+                    textLeft = std::round(8.0f * scale);
+            }
+            else // normal track art
+            {   
+                AddRoundedRect(artPath, artRect, artRadius);
 
-            StringFormat centered;
-            centered.SetAlignment(StringAlignmentCenter);
-            centered.SetLineAlignment(StringAlignmentCenter);
+                if (view.art && view.art->GetLastStatus() == Ok)
+                {
+                    graphics.SetClip(&artPath);
+                    graphics.DrawImage(view.art, artRect);
+                    graphics.ResetClip();
+                }
 
-            SolidBrush noteBrush(Color(225, 255, 255, 255));
-            graphics.DrawString(L"\u266A", -1, &noteFont, artRect, &centered, &noteBrush);
+                if (palette.bevel)
+                {
+                    Pen black(Color(255, 0, 0, 0), 1.0f * scale);
+                    graphics.DrawPath(&black, &artPath);
+                    Pen light(Color(255, 255, 255, 255), 1.0f * scale);
+                    graphics.DrawLine(&light, artRect.X + 1.0f * scale, artRect.Y + 1.0f * scale,
+                                    artRect.X + artRect.Width - 2.0f * scale,
+                                    artRect.Y + 1.0f * scale);
+                    graphics.DrawLine(&light, artRect.X + 1.0f * scale, artRect.Y + 1.0f * scale,
+                                    artRect.X + 1.0f * scale,
+                                    artRect.Y + artRect.Height - 2.0f * scale);
+                    Pen dark(Color(255, 128, 128, 128), 1.0f * scale);
+                    graphics.DrawLine(&dark, artRect.X + 1.0f * scale,
+                                    artRect.Y + artRect.Height - 2.0f * scale,
+                                    artRect.X + artRect.Width - 2.0f * scale,
+                                    artRect.Y + artRect.Height - 2.0f * scale);
+                    graphics.DrawLine(&dark, artRect.X + artRect.Width - 2.0f * scale,
+                                    artRect.Y + 1.0f * scale,
+                                    artRect.X + artRect.Width - 2.0f * scale,
+                                    artRect.Y + artRect.Height - 2.0f * scale);
+                }
+                else
+                {
+                    Pen artBorder(Color(44, 255, 255, 255), 1.0f * scale);
+                    graphics.DrawPath(&artBorder, &artPath);
+                }
+            }
         }
-
-        if (palette.bevel)
-        {
-            Pen black(Color(255, 0, 0, 0), 1.0f * scale);
-            graphics.DrawPath(&black, &artPath);
-            Pen light(Color(255, 255, 255, 255), 1.0f * scale);
-            graphics.DrawLine(&light, artRect.X + 1.0f * scale, artRect.Y + 1.0f * scale,
-                              artRect.X + artRect.Width - 2.0f * scale,
-                              artRect.Y + 1.0f * scale);
-            graphics.DrawLine(&light, artRect.X + 1.0f * scale, artRect.Y + 1.0f * scale,
-                              artRect.X + 1.0f * scale,
-                              artRect.Y + artRect.Height - 2.0f * scale);
-            Pen dark(Color(255, 128, 128, 128), 1.0f * scale);
-            graphics.DrawLine(&dark, artRect.X + 1.0f * scale,
-                              artRect.Y + artRect.Height - 2.0f * scale,
-                              artRect.X + artRect.Width - 2.0f * scale,
-                              artRect.Y + artRect.Height - 2.0f * scale);
-            graphics.DrawLine(&dark, artRect.X + artRect.Width - 2.0f * scale,
-                              artRect.Y + 1.0f * scale,
-                              artRect.X + artRect.Width - 2.0f * scale,
-                              artRect.Y + artRect.Height - 2.0f * scale);
-        }
-        else
-        {
-            Pen artBorder(Color(44, 255, 255, 255), 1.0f * scale);
-            graphics.DrawPath(&artBorder, &artPath);
-        }
+        else 
+            textLeft = std::round(8.0f * scale);
     }
 
     {
@@ -1233,6 +1267,41 @@ FlyoutLayout DrawFlyoutView(Graphics& graphics, const RECT& rc, UINT dpi, const 
         return layout;
     }
 
+    const auto marqueeOffset = [&](float overflow) -> float
+    {
+        if (view.scrollMode == ScrollMode::Off || overflow <= 0.5f)
+        {
+            return 0.0f;
+        }
+
+        constexpr ULONGLONG kLeadPauseMs = 1200;
+        constexpr ULONGLONG kEndPauseMs = 1200;
+        const float speed = 36.0f * scale; // px per sec
+        if (view.scrollElapsedMs <= kLeadPauseMs)
+        {
+            return 0.0f;
+        }
+        const double scrollMs = static_cast<double>(overflow) / speed * 1000.0;
+        const double cycleMs = scrollMs + static_cast<double>(kEndPauseMs);
+        const ULONGLONG active = view.scrollElapsedMs - kLeadPauseMs;
+        const double t = static_cast<double>(active % static_cast<ULONGLONG>(cycleMs));
+        const float progress = static_cast<float>(std::min(t / scrollMs, 1.0));
+        return overflow * progress;
+    };
+
+    const auto infiniteOffset = [&](float cycle) -> float
+    {
+        constexpr ULONGLONG kLeadPauseMs = 900;
+        if (view.scrollElapsedMs <= kLeadPauseMs)
+        {
+            return 0.0f;
+        }
+        const float speed = 36.0f * scale;
+        const double activeMs = static_cast<double>(view.scrollElapsedMs - kLeadPauseMs);
+        const double travelled = activeMs / 1000.0 * static_cast<double>(speed);
+        return static_cast<float>(std::fmod(travelled, static_cast<double>(cycle)));
+    };
+
     const float radius = std::max(10.0f * scale, palette.radius * scale * 1.5f);
     GraphicsPath cardPath;
     AddRoundedRect(cardPath, card, radius);
@@ -1416,25 +1485,122 @@ FlyoutLayout DrawFlyoutView(Graphics& graphics, const RECT& rc, UINT dpi, const 
         Pen artBorder(Color(44, 255, 255, 255), 1.0f * scale);
         graphics.DrawPath(&artBorder, &artPath);
     }
-
+    
     y += artSize + 12.0f * scale;
+    
+    const RectF titleRect(contentLeft, y, contentWidth, titleSpec.size + 2.0f * scale);
+    const float scrollGap = 48.0f * scale;
+    float titleOffset = 0.0f;
+    float titleCycle = 0.0f;
 
     const std::wstring title = view.hasSession ? view.title : view.emptyText;
+    RectF titleBounds(0.0f, 0.0f, 0.0f, 0.0f);
+    graphics.MeasureString(title.c_str(), -1, &titleFont, PointF(0.0f, 0.0f),
+            &centeredFormat, &titleBounds);
+    const float titleOverflow = std::max(0.0f, titleBounds.Width - titleRect.Width);
+    if (view.scrollMode != ScrollMode::Off && titleOverflow > 0.5f)
     {
-        const RectF titleRect(contentLeft, y, contentWidth, titleSpec.size + 2.0f * scale);
+        layout.scrollActive = true;
+    }
+
+    if (view.scrollMode == ScrollMode::Marquee)
+    {
+        titleOffset = marqueeOffset(titleOverflow);
+    }
+    else if (view.scrollMode == ScrollMode::Infinite && titleOverflow > 0.5f)
+    {
+        titleCycle = titleBounds.Width + scrollGap;
+        titleOffset = infiniteOffset(titleCycle);
+    }
+    const bool titleWrap = view.scrollMode == ScrollMode::Infinite && titleOffset > 0.0f;
+    const bool titleClip = titleOverflow > 0.5f;
+    const float titleDrawWidth = titleOffset > 0.0f
+        ? titleBounds.Width + 2.0f * scale
+        : titleRect.Width;
+    if (titleClip)
+    {
+        graphics.SetClip(titleRect);
+    }
+
+    {
         SolidBrush titleBrush(view.hasSession ? titleSpec.color : subtitleSpec.color);
-        graphics.DrawString(title.c_str(), -1, &titleFont, titleRect, &centeredFormat,
+        const RectF drawRext(titleRect.X - titleOffset, y, titleDrawWidth, titleSpec.size + 2.0f * scale);
+        graphics.DrawString(title.c_str(), -1, &titleFont, drawRext, &centeredFormat,
             &titleBrush);
     }
+
+    if (titleWrap)
+    {
+        SolidBrush titleBrush(view.hasSession ? titleSpec.color : subtitleSpec.color);
+        const RectF drawRext(titleRect.X - titleOffset + titleCycle, y, titleDrawWidth, titleSpec.size + 2.0f * scale);
+        graphics.DrawString(title.c_str(), -1, &titleFont, drawRext, &centeredFormat,
+            &titleBrush);
+    }
+
+    if (titleClip)
+    {
+        graphics.ResetClip();
+    }
+
     y += titleSpec.size + 4.0f * scale;
 
     if (!view.subtitle.empty())
     {
         const RectF subtitleRect(contentLeft, y, contentWidth,
             subtitleSpec.size + 2.0f * scale);
+
+        RectF subtitleBounds(0.0f, 0.0f, 0.0f, 0.0f);
+        graphics.MeasureString(view.subtitle.c_str(), -1, &subtitleFont,
+            PointF(0.0f, 0.0f), &centeredFormat, &subtitleBounds);
+        const float subtitleOverflow =
+            std::max(0.0f, subtitleBounds.Width - subtitleRect.Width);
+        if (view.scrollMode != ScrollMode::Off && subtitleOverflow > 0.5f)
+        {
+            layout.scrollActive = true;
+        }
+
+        float subtitleOffset = 0.0f;
+        float subtitleCycle = 0.0f;
+        if (view.scrollMode == ScrollMode::Marquee)
+        {
+            subtitleOffset = marqueeOffset(subtitleOverflow);
+        }
+        else if (view.scrollMode == ScrollMode::Infinite && subtitleOverflow > 0.5f)
+        {
+            subtitleCycle = subtitleBounds.Width + scrollGap;
+            subtitleOffset = infiniteOffset(subtitleCycle);
+        }
+
+        const bool subtitleWrap =
+            view.scrollMode == ScrollMode::Infinite && subtitleOffset > 0.0f;
+        const bool subtitleClip = subtitleOverflow > 0.5f;
+        const float subtitleDrawWidth = subtitleOffset > 0.0f
+            ? subtitleBounds.Width + 2.0f * scale
+            : subtitleRect.Width;
+
+        if (subtitleClip)
+        {
+            graphics.SetClip(subtitleRect);
+        }
+
         SolidBrush subtitleBrush(subtitleSpec.color);
-        graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, subtitleRect,
+        const RectF drawRect(subtitleRect.X - subtitleOffset, y, subtitleDrawWidth,
+            subtitleSpec.size + 2.0f * scale);
+        graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, drawRect,
             &centeredFormat, &subtitleBrush);
+        if (subtitleWrap)
+        {
+            const RectF wrapRect(subtitleRect.X - subtitleOffset + subtitleCycle, y,
+                subtitleDrawWidth, subtitleSpec.size + 2.0f * scale);
+            graphics.DrawString(view.subtitle.c_str(), -1, &subtitleFont, wrapRect,
+                &centeredFormat, &subtitleBrush);
+        }
+
+        if (subtitleClip)
+        {
+            graphics.ResetClip();
+        }
+
         y += subtitleSpec.size + 4.0f * scale;
     }
 

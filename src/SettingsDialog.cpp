@@ -19,6 +19,8 @@ enum ControlId : int
     ID_THEME = 100,
     ID_SUBTITLE,
     ID_SHOW_PROGRESS,
+    ID_SHOW_ART,
+    ID_SHOW_EMPTYART,
     ID_SCROLL_TEXT,
     ID_FLYOUT_ALIGN,
     ID_EMPTY_TEXT,
@@ -36,6 +38,8 @@ struct DialogState
     HWND      themeCombo = nullptr;
     HWND      subtitleCombo = nullptr;
     HWND      showProgressCheck = nullptr;
+    HWND      showArt = nullptr;
+    HWND      showEmptyArt = nullptr;
     HWND      emptyEdit = nullptr;
     HWND      titleFontButton = nullptr;
     HWND      artistFontButton = nullptr;
@@ -183,6 +187,11 @@ void WriteControls(DialogState* state)
 
     SendMessageW(state->showProgressCheck, BM_SETCHECK,
         state->draft.showProgress ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(state->showArt, BM_SETCHECK,
+        state->draft.showArt ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(state->showEmptyArt, BM_SETCHECK,
+        state->draft.showEmptyArt ? BST_CHECKED : BST_UNCHECKED, 0);
+
     SetWindowTextW(state->emptyEdit, state->draft.emptyText.c_str());
     UpdateFontButtons(state);
 }
@@ -217,6 +226,12 @@ void ReadControls(DialogState* state)
     state->draft.showProgress =
         SendMessageW(state->showProgressCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
 
+    state->draft.showEmptyArt =
+        SendMessageW(state->showEmptyArt, BM_GETCHECK, 0, 0) == BST_CHECKED;
+
+    state->draft.showArt =
+        SendMessageW(state->showArt, BM_GETCHECK, 0, 0) == BST_CHECKED;
+
     wchar_t empty[256]{};
     GetWindowTextW(state->emptyEdit, empty, ARRAYSIZE(empty));
     state->draft.emptyText = empty;
@@ -250,7 +265,7 @@ void CreateControls(DialogState* state)
         parent, nullptr, state->instance, state);
 
     CreateControl(parent, state->instance, L"BUTTON", L"Appearance", BS_GROUPBOX, S(16), S(84),
-                  S(438), S(178), 0, font);
+                  S(438), S(188), 0, font);
     CreateControl(parent, state->instance, L"STATIC", L"Theme:", SS_LEFT, S(28), S(110), S(64),
                   S(20), 0, font);
     state->themeCombo = CreateControl(
@@ -283,8 +298,12 @@ void CreateControls(DialogState* state)
         CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, S(100), S(208), S(210), S(200),
         ID_FLYOUT_ALIGN, font);
 
-    CreateControl(parent, state->instance, L"BUTTON", L"Text", BS_GROUPBOX, S(16), S(272),
-                  S(438), S(180), 0, font);
+    state->showArt = CreateControl(
+        parent, state->instance, L"BUTTON", L"Show art", BS_AUTOCHECKBOX | WS_TABSTOP,
+        S(28), S(238), S(120), S(22), ID_SHOW_ART, font);
+
+    CreateControl(parent, state->instance, L"BUTTON", L"Text", BS_GROUPBOX, S(16), S(282),
+                  S(438), S(165), 0, font);
     CreateControl(parent, state->instance, L"STATIC", L"Title font:", SS_LEFT, S(28), S(300),
                   S(70), S(20), 0, font);
     state->titleFontButton = CreateControl(
@@ -298,12 +317,14 @@ void CreateControls(DialogState* state)
 
     CreateControl(parent, state->instance, L"STATIC", L"Empty text:", SS_LEFT, S(28), S(372),
                   S(70), S(20), 0, font);
+                  
     state->emptyEdit = CreateControl(
         parent, state->instance, L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, S(100), S(368),
         S(330), S(24), ID_EMPTY_TEXT, font);
-    CreateControl(parent, state->instance, L"STATIC",
-                  L"Font buttons open the system picker: family, size, style and colour.",
-                  SS_LEFT, S(28), S(410), S(410), S(32), 0, font);
+
+    state->showEmptyArt = CreateControl(
+        parent, state->instance, L"BUTTON", L"Show empty art placeholder ( Won't work with arts disabled )", BS_AUTOCHECKBOX | WS_TABSTOP,
+        S(28), S(395), S(320), S(32), ID_SHOW_EMPTYART, font);
 
     CreateControl(parent, state->instance, L"BUTTON", L"Defaults", BS_PUSHBUTTON | WS_TABSTOP,
                   S(16), S(466), S(110), S(30), ID_DEFAULTS, font);
@@ -360,6 +381,7 @@ void PaintPreview(HWND hwnd, HDC hdc)
         view.settings = &state->draft;
         view.background = fill;
         view.hasBackground = true;
+        view.isPreview = true;
         DrawTrackView(hdc, rc, GetDpiForWindow(hwnd), view);
     }
 }
@@ -454,6 +476,18 @@ LRESULT CALLBACK DialogProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         case ID_SHOW_PROGRESS:
             state->draft.showProgress =
                 SendMessageW(state->showProgressCheck, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            InvalidateRect(state->preview, nullptr, TRUE);
+            break;
+
+        case ID_SHOW_ART:
+            state->draft.showArt =
+                SendMessageW(state->showArt, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            InvalidateRect(state->preview, nullptr, TRUE);
+            break;
+
+        case ID_SHOW_EMPTYART:
+            state->draft.showEmptyArt =
+                SendMessageW(state->showEmptyArt, BM_GETCHECK, 0, 0) == BST_CHECKED;
             InvalidateRect(state->preview, nullptr, TRUE);
             break;
 

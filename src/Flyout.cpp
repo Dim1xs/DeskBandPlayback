@@ -8,6 +8,8 @@ namespace
 {
 constexpr wchar_t kFlyoutClass[] = L"DeskBandPlaybackFlyout";
 constexpr UINT_PTR kAnimTimer = 1;
+constexpr UINT_PTR kFrameTimer = 2;
+constexpr UINT kFrameMs = 33;   // ~30 fps
 constexpr ULONGLONG kShowMs = 180;
 constexpr ULONGLONG kHideMs = 140;
 constexpr int kContentWidth = 320;
@@ -181,8 +183,12 @@ void CFlyout::ComputePosition(HWND band)
 
 void CFlyout::RenderContent()
 {
-    m_bitmap = std::make_unique<Gdiplus::Bitmap>(m_width, m_height,
-        PixelFormat32bppPARGB);
+    if (!m_bitmap || m_bitmap->GetWidth() != static_cast<UINT>(m_width) ||
+        m_bitmap->GetHeight() != static_cast<UINT>(m_height))
+    {
+        m_bitmap = std::make_unique<Gdiplus::Bitmap>(m_width, m_height,
+            PixelFormat32bppPARGB);
+    }
     {
         Gdiplus::Graphics graphics(m_bitmap.get());
         RECT rc{ 0, 0, m_width, m_height };
@@ -208,6 +214,32 @@ void CFlyout::RenderContent()
             m_bitmap->UnlockBits(&data);
         }
     }
+
+    UpdateFrameTimer();
+}
+
+void CFlyout::UpdateFrameTimer()
+{
+    const bool want = m_visible && m_actions.snapshot && m_layout.scrollActive;
+    if (want && !m_frameTimer && m_hwnd)
+    {
+        SetTimer(m_hwnd, kFrameTimer, kFrameMs, nullptr);
+        m_frameTimer = true;
+    }
+    else if (!want && m_frameTimer)
+    {
+        KillTimer(m_hwnd, kFrameTimer);
+        m_frameTimer = false;
+    }
+}
+
+void CFlyout::FrameTick()
+{
+    if (!m_visible || !m_actions.snapshot)
+    {
+        return;
+    }
+    RefreshContent(m_actions.snapshot());
 }
 
 void CFlyout::Present(float k)
@@ -253,6 +285,11 @@ void CFlyout::Tick()
         if (!m_showing)
         {
             m_visible = false;
+            if (m_frameTimer)
+            {
+                KillTimer(m_hwnd, kFrameTimer);
+                m_frameTimer = false;
+            }
             ShowWindow(m_hwnd, SW_HIDE);
             if (m_captured)
             {
@@ -268,17 +305,22 @@ void CFlyout::ApplyView(const TrackView& view)
     m_settings = view.settings ? *view.settings : BandSettings{};
     m_view = view;
     m_view.settings = &m_settings;
-    if (m_view.art && m_view.art->GetLastStatus() == Gdiplus::Ok)
+
+    if (view.art != m_artSource)
     {
-        m_art.reset(m_view.art->Clone(0, 0, m_view.art->GetWidth(),
-            m_view.art->GetHeight(), PixelFormat32bppPARGB));
-        m_view.art = m_art.get();
+        m_artSource = view.art;
+        if (view.art && view.art->GetLastStatus() == Gdiplus::Ok)
+        {
+            m_art.reset(view.art->Clone(0, 0, view.art->GetWidth(),
+                view.art->GetHeight(), PixelFormat32bppPARGB));
+        }
+        else
+        {
+            m_art.reset();
+            m_artSource = nullptr;
+        }
     }
-    else
-    {
-        m_art.reset();
-        m_view.art = nullptr;
-    }
+    m_view.art = m_art.get();
 
     m_view.hover = m_hover;
     if (m_seeking)
@@ -320,10 +362,11 @@ void CFlyout::Show(HWND band, HINSTANCE instance, const TrackView& view, UINT dp
         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     ShowWindow(m_hwnd, SW_SHOWNOACTIVATE);
     Present(0.0f);
+    UpdateFrameTimer();
     SetTimer(m_hwnd, kAnimTimer, 16, nullptr);
     if (!m_captured)
     {
-        SetCapture(m_hwnd);   // ловим клик снаружи, чтобы свернуться
+        SetCapture(m_hwnd);
         m_captured = true;
     }
 }
@@ -357,6 +400,8 @@ void CFlyout::Destroy()
         return;
     }
     KillTimer(m_hwnd, kAnimTimer);
+    KillTimer(m_hwnd, kFrameTimer);
+    m_frameTimer = false;
     if (m_captured)
     {
         ReleaseCapture();
@@ -553,6 +598,11 @@ LRESULT CALLBACK CFlyout::WndProc(HWND hwnd, UINT message, WPARAM wParam,
         if (wParam == kAnimTimer)
         {
             self->Tick();
+            return 0;
+        }
+        if (wParam == kFrameTimer)
+        {
+            self->FrameTick();
             return 0;
         }
         break;

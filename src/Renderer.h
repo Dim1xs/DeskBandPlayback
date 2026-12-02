@@ -36,6 +36,7 @@ struct TrackView
     bool         isPlaying  = false;
     bool         seeking    = false;
     bool         hasBackground = false;
+    bool         isPreview = false;
     ScrollMode   scrollMode = ScrollMode::Off;
     std::wstring title;
     std::wstring subtitle;
@@ -84,6 +85,7 @@ struct FlyoutLayout
     bool hasProgress = false;
     bool hasVolume = false;
     bool hasMute = false;
+    bool scrollActive = false;   // long text is scrolling: repaint continuously
 };
 
 BandLayout DrawTrackView(HDC hdc, const RECT& rc, UINT dpi, const TrackView& view);

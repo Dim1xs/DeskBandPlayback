@@ -1152,7 +1152,8 @@ void CDeskBand::ShowContextMenu(POINT screenPoint)
         kThemeBase = 100,
         kTitleFont = 200,
         kArtistFont = 201,
-        kReset = 300,
+        kToggleArt = 300,
+        kReset = 301,
     };
 
     HMENU menu = CreatePopupMenu();
@@ -1190,6 +1191,7 @@ void CDeskBand::ShowContextMenu(POINT screenPoint)
     AppendMenuW(fonts, MF_STRING, kTitleFont, L"Title font\u2026");
     AppendMenuW(fonts, MF_STRING, kArtistFont, L"Artist font\u2026");
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(fonts), L"Fonts");
+    AppendMenuW(menu, MF_STRING, kToggleArt, L"Toggle art");
 
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kReset, L"Reset all settings");
@@ -1215,6 +1217,11 @@ void CDeskBand::ShowContextMenu(POINT screenPoint)
     if (command == kSettings)
     {
         ShowSettings();
+    }
+    else if (command == kToggleArt)
+    {
+        m_settings.showArt = !m_settings.showArt;
+        ApplySettings();
     }
     else if (command == kReset)
     {
@@ -1306,6 +1313,7 @@ void CDeskBand::ToggleFlyout()
             }
             ShowSettings();
         };
+        actions.snapshot = [this]() { return BuildTrackView(true); };
         m_flyout->SetActions(std::move(actions));
     }
     if (m_flyout->IsVisible())

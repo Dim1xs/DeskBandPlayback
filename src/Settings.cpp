@@ -175,6 +175,8 @@ void BandSettings::Load()
     subtitle = static_cast<SubtitleMode>(
         ClampSubtitle(static_cast<int>(ReadDword(key, L"Subtitle", 0))));
     showProgress = ReadDword(key, L"ShowProgress", 1) != 0;
+    showArt = ReadDword(key, L"ShowArt", 1) != 0;
+    showEmptyArt = ReadDword(key, L"ShowEmptyArt", 1) != 0;
     DWORD scrollRaw = ReadDword(key, L"ScrollMode", 0xFFFFFFFFu);
     if (scrollRaw == 0xFFFFFFFFu)
     {
@@ -217,6 +219,8 @@ void BandSettings::Save() const
     WriteDword(key, L"Theme", static_cast<DWORD>(theme));
     WriteDword(key, L"Subtitle", static_cast<DWORD>(subtitle));
     WriteDword(key, L"ShowProgress", showProgress ? 1u : 0u);
+    WriteDword(key, L"ShowArt", showArt ? 1u : 0u);
+    WriteDword(key, L"ShowEmptyArt", showEmptyArt ? 1u : 0u);
     WriteDword(key, L"ScrollMode", static_cast<DWORD>(scrollMode));
     WriteDword(key, L"FlyoutAlignment", static_cast<DWORD>(flyoutAlignment));
     WriteString(key, L"EmptyText", emptyText);
