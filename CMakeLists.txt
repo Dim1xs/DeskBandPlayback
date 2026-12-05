@@ -61,7 +61,7 @@ endif()
 
 message(STATUS "Using C++/WinRT headers from ${CPPWINRT_INCLUDE_DIR}")
 
-set(DEF_FILE ${CMAKE_CURRENT_SOURCE_DIR}/DeskBandPlayback.def)
+set(DEF_FILE ${CMAKE_CURRENT_SOURCE_DIR}/src/DeskBandPlayback.def)
 
 add_library(${PROJECT_NAME} SHARED ${SOURCES} ${HEADERS})
 
